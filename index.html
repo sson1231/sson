@@ -1,0 +1,2607 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>교회 찬양제 현장 투표 및 실시간 집계</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --bg-cream: #fbfaf7;
+            --surface-white: #ffffff;
+            --ink-navy: #162238;
+            --ink-muted: #5b687d;
+            --accent-amber: #d97706;
+            --accent-amber-soft: #fef3c7;
+            --grace-emerald: #059669;
+            --regret-slate: #475569;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+            background-color: var(--bg-cream);
+            color: var(--ink-navy);
+            font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", "Segoe UI", Roboto, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .safe-text {
+            word-break: break-word;
+            overflow-wrap: anywhere;
+        }
+
+        .tab-active {
+            background-color: var(--ink-navy);
+            color: #ffffff;
+            box-shadow: 0 4px 12px rgba(22, 34, 56, 0.16);
+        }
+
+        .tab-inactive {
+            background-color: #ffffff;
+            color: var(--ink-muted);
+            border: 1px solid #e2e8f0;
+        }
+
+        .tab-inactive:hover {
+            background-color: #f8fafc;
+            color: var(--ink-navy);
+        }
+
+        .vote-btn-grace {
+            transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease;
+        }
+
+        .vote-btn-grace:active:not(:disabled) {
+            transform: scale(0.97);
+        }
+
+        .vote-btn-regret {
+            transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease;
+        }
+
+        .vote-btn-regret:active:not(:disabled) {
+            transform: scale(0.97);
+        }
+
+        .bar-transition {
+            transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .toast-enter {
+            animation: toastSlideUp 0.24s ease-out forwards;
+        }
+
+        @keyframes toastSlideUp {
+            from {
+                opacity: 0;
+                transform: translateY(12px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @media print {
+            .no-print {
+                display: none !important;
+            }
+            body {
+                background: #ffffff;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+    <!-- 토스트 알림 컨테이너 -->
+    <div id="toast-container" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 w-[92%] max-w-md pointer-events-none"></div>
+
+    <!-- 상단 헤더 -->
+    <header id="app-header" class="no-print sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200/90">
+        <div class="max-w-6xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-900 border border-amber-200">
+                        ✝️ 찬양제 투표
+                    </span>
+                    <span id="header-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                        투표 진행 중
+                    </span>
+                    <span id="header-sync-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">
+                        로컬/URL 모드
+                    </span>
+                    <span id="header-qr-sync-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                        QR 최신 반영됨
+                    </span>
+                </div>
+                <h1 id="header-event-title" class="text-base sm:text-xl font-extrabold text-slate-900 truncate mt-1">
+                    은혜의 밤 찬양제
+                </h1>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+                <button type="button" onclick="openQrModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-extrabold shadow-sm transition-colors">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM17 17h4v4h-4zM20 14h1v1h-1zM14 20h1v1h-1z"/>
+                    </svg>
+                    <span>투표 QR</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 메인 내비게이션 탭 -->
+        <nav class="max-w-6xl mx-auto px-3 sm:px-6 pb-2.5">
+            <div class="grid grid-cols-3 gap-2">
+                <button type="button" id="tab-btn-vote" onclick="switchTab('vote')" class="tab-active py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all">
+                    <span>🗳️</span>
+                    <span>현장 투표</span>
+                </button>
+                <button type="button" id="tab-btn-board" onclick="switchTab('board')" class="tab-inactive py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all">
+                    <span>📊</span>
+                    <span>실시간 전광판</span>
+                </button>
+                <button type="button" id="tab-btn-admin" onclick="handleAdminTabClick()" class="tab-inactive py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all">
+                    <span>⚙️</span>
+                    <span id="admin-tab-label">팀 관리</span>
+                </button>
+            </div>
+        </nav>
+    </header>
+
+    <!-- 메인 콘텐츠 영역 -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5">
+
+        <!-- 로컬 파일 경로(file://, content://) 경고 및 URL 입력 바 -->
+        <div id="local-path-banner" class="no-print hidden rounded-2xl bg-rose-50 border border-rose-200 p-3.5 sm:p-4 text-xs sm:text-sm text-rose-950 space-y-2.5">
+            <div class="flex items-start gap-2.5">
+                <span class="text-lg leading-none">⚠️</span>
+                <div class="min-w-0 flex-1 space-y-1">
+                    <p class="font-extrabold">현재 기기 내부 파일 경로(<span id="local-scheme-label" class="font-mono"></span>)로 열려 있습니다.</p>
+                    <p class="text-rose-800 text-xs leading-relaxed">
+                        다른 스마트폰에서 QR코드로 접속하려면 웹(Netlify Drop, GitHub Pages 등)에 올린 <strong>https:// 주소</strong>를 입력해 QR코드를 만들어 주세요.
+                    </p>
+                </div>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-2">
+                <input type="url" id="banner-public-url" placeholder="https://your-church-vote.netlify.app"
+                    class="flex-1 bg-white border border-rose-300 rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-300">
+                <button type="button" onclick="applyBannerUrlAndOpenQr()" class="px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs sm:text-sm font-extrabold shrink-0">
+                    이 주소로 QR 열기
+                </button>
+            </div>
+        </div>
+
+        <!-- =========================================================
+             [탭 1] 현장 투표 화면
+             ========================================================= -->
+        <section id="view-vote" class="space-y-4">
+            <!-- 행사 안내 및 투표 진행률 카드 -->
+            <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-xs">
+                <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                    <div class="space-y-1 min-w-0">
+                        <h2 id="vote-event-title" class="text-lg sm:text-2xl font-extrabold text-slate-900 safe-text">은혜의 밤 찬양제</h2>
+                        <p id="vote-event-subtitle" class="text-xs sm:text-sm text-slate-600 safe-text">하나님께 올려드리는 기쁨의 찬양</p>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                        <div class="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs">
+                            <span class="text-amber-800 font-semibold">내 투표 완료</span>
+                            <span id="vote-progress-text" class="ml-1.5 font-extrabold text-amber-950">0 / 0팀</span>
+                        </div>
+                        <div class="px-3 py-2 rounded-xl bg-slate-100 text-xs">
+                            <span class="text-slate-600 font-semibold">등록 팀</span>
+                            <span id="vote-total-teams-text" class="ml-1.5 font-extrabold text-slate-900">0팀</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 진행률 게이지 -->
+                <div class="mt-3.5 w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div id="vote-progress-bar" class="h-full bg-amber-500 bar-transition" style="width: 0%;"></div>
+                </div>
+
+                <!-- 투표 상태 안내 메시지 -->
+                <div id="vote-status-notice" class="mt-3.5 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-bold flex items-center gap-2 bg-emerald-50 text-emerald-900 border border-emerald-200">
+                    <span>🟢</span>
+                    <span>지금 투표가 진행 중입니다. 각 팀마다 '은혜받았다' 또는 '아쉽다' 중 한 번 투표할 수 있습니다.</span>
+                </div>
+            </div>
+
+            <!-- 14팀+ 빠른 탐색: 검색 + 필터 + 정렬 바 -->
+            <div class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-xs space-y-3">
+                <div class="flex flex-col sm:flex-row gap-2.5">
+                    <div class="relative flex-1">
+                        <input type="search" id="vote-search-input" oninput="renderVoteView()" placeholder="팀 번호, 팀 이름, 찬양곡 검색 (예: 14, 소망, 할렐루야)"
+                            class="w-full pl-9 pr-8 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-amber-500 focus:outline-none">
+                        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">🔍</span>
+                        <button type="button" id="vote-search-clear" onclick="clearVoteSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-bold px-1">
+                            ✕
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <select id="vote-filter-select" onchange="renderVoteView()" class="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-bold text-slate-800 focus:outline-none">
+                            <option value="all">전체 팀 보기</option>
+                            <option value="unvoted">미투표 팀만</option>
+                            <option value="voted">투표 완료 팀만</option>
+                        </select>
+                        <select id="vote-sort-select" onchange="renderVoteView()" class="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-bold text-slate-800 focus:outline-none">
+                            <option value="number">참가 순번순</option>
+                            <option value="unvoted_first">미투표 우선</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 투표 팀 카드 리스트 -->
+            <div id="vote-teams-list" class="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4"></div>
+        </section>
+
+        <!-- =========================================================
+             [탭 2] 실시간 전광판 (프로젝터 송출용)
+             ========================================================= -->
+        <section id="view-board" class="hidden space-y-4">
+            <!-- 전광판 컨트롤 바 -->
+            <div class="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 shadow-md space-y-4">
+                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                    <div class="space-y-1 min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                        <span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-extrabold">🔓 관리자 인증됨</span>
+                        <span id="admin-team-count-badge" class="text-xs sm:text-sm font-bold text-slate-600">총 0팀 등록</span>
+                        <span id="admin-apply-status-badge" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-extrabold">✓ 적용됨 · QR 자동 반영</span>
+                    </div>
+                    <div class="flex items-center gap-2 flex-wrap">
+<!-- ... existing ... -->
+            <!-- QR 용량/버전/팀 수 상태 뱃지 -->
+            <div class="flex items-center justify-between gap-2 flex-wrap bg-slate-50 border border-slate-200/80 rounded-2xl px-3 py-2 text-xs">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <span id="qr-payload-badge" class="font-extrabold text-amber-900">📋 0팀 압축 포함 (QR v1)</span>
+                    <span id="qr-freshness-badge" class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-extrabold text-[11px]">최신 팀 목록 반영됨</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span id="qr-length-badge" class="px-2 py-0.5 rounded-md bg-white border border-slate-200 font-mono text-[11px] text-slate-700">0자</span>
+                    <button type="button" id="btn-trim-desc-url" onclick="shortenTeamDescriptionsForQr()" class="hidden px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-extrabold transition-colors">
+                        ✂️ 설명 요약으로 URL 줄이기
+                    </button>
+                </div>
+            </div>
+
+            <!-- 환경 안내 배너 -->
+            <div id="qr-env-warning" class="hidden">
+                <p id="qr-env-warning-text"></p>
+            </div>
+
+            <!-- QR 캔버스 영역 -->
+            <div class="flex flex-col items-center justify-center bg-slate-50 border border-slate-200/80 rounded-2xl p-4 space-y-2.5">
+                <canvas id="qrcode-canvas" class="rounded-xl bg-white shadow-xs max-w-full"></canvas>
+                <p id="qr-rendered-caption" class="text-[11px] text-slate-500 font-mono break-all text-center max-w-full"></p>
+            </div>
+
+            <!-- 접속 베이스 URL(https://...) 설정 및 즉시 적용 -->
+            <div class="space-y-1.5 bg-amber-50/60 border border-amber-200/80 rounded-2xl p-3">
+                <div class="flex items-center justify-between gap-2">
+                    <label for="qr-base-url-input" class="text-xs font-extrabold text-slate-800">
+                        접속 베이스 URL (https://...)
+                    </label>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="applyQrBaseUrlAndRefresh()" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-extrabold">
+                            적용/재생성
+                        </button>
+                        <button type="button" onclick="resetToCurrentLocationUrl()" class="text-[11px] font-extrabold text-amber-800 hover:underline">
+                            현재 페이지 기준
+                        </button>
+                    </div>
+                </div>
+                <input type="text" id="qr-base-url-input" oninput="handleQrBaseUrlInput()" placeholder="https://your-church-vote.netlify.app/"
+                    class="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-300">
+            </div>
+
+            <!-- 생성된 전체 투표 접속 주소(URL) -->
+            <div class="space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                    <label for="qr-share-url" class="text-xs font-bold text-slate-700">
+                        최종 QR 인코딩 주소 (?mode=vote&amp;d=...)
+                    </label>
+                    <a id="qr-test-open-link" href="#" target="_blank" rel="noopener noreferrer"
+                        class="text-xs font-extrabold text-emerald-700 hover:underline">
+                        방금 생성된 투표 링크 열기(새 탭) ↗
+                    </a>
+                </div>
+                <input type="text" id="qr-share-url" oninput="handleCustomQrUrlInput()" placeholder="https://your-church-vote.netlify.app/?mode=vote&d=..."
+                    class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-xs font-mono text-slate-900 focus:bg-white focus:border-amber-500 focus:outline-none">
+            </div>
+
+            <!-- 하단 액션 버튼 -->
+            <div class="grid grid-cols-3 gap-2 pt-1">
+                <button type="button" onclick="copyShareUrlToClipboard()" class="py-2.5 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold">
+                    📋 주소 복사
+                </button>
+                <button type="button" id="btn-large-qr" onclick="toggleLargeQrSize()" class="py-2.5 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold">
+                    🔍 크게 보기
+                </button>
+                <button type="button" onclick="downloadQrPng()" class="py-2.5 px-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-extrabold">
+                    💾 PNG 저장
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =====================================================================
+        // 1. 내장 QR코드 생성 엔진 (버전 1~40 표준 사양, 바이트 모드, ECC M/L)
+        // =====================================================================
+        (function initBuiltinQrEngine() {
+            const GF_EXP = new Array(256);
+            const GF_LOG = new Array(256);
+            let x = 1;
+            for (let i = 0; i < 255; i++) {
+                GF_EXP[i] = x;
+                GF_LOG[x] = i;
+                x <<= 1;
+                if (x & 0x100) x ^= 0x11d;
+            }
+            for (let i = 255; i < 512; i++) {
+                GF_EXP[i] = GF_EXP[i % 255];
+            }
+
+            const gfMul = (a, b) => (a === 0 || b === 0) ? 0 : GF_EXP[(GF_LOG[a] + GF_LOG[b]) % 255];
+
+            const rsGeneratorPoly = (ecLen) => {
+                let poly = [1];
+                for (let i = 0; i < ecLen; i++) {
+                    const next = new Array(poly.length + 1).fill(0);
+                    for (let j = 0; j < poly.length; j++) {
+                        next[j] ^= poly[j];
+                        next[j + 1] ^= gfMul(poly[j], GF_EXP[i]);
+                    }
+                    poly = next;
+                }
+                return poly;
+            };
+
+            const rsEncode = (dataBytes, ecLen) => {
+                const gen = rsGeneratorPoly(ecLen);
+                const ecc = new Array(ecLen).fill(0);
+                for (let i = 0; i < dataBytes.length; i++) {
+                    const factor = dataBytes[i] ^ ecc[0];
+                    for (let j = 0; j < ecLen - 1; j++) {
+                        ecc[j] = ecc[j + 1] ^ gfMul(gen[j], factor);
+                    }
+                    ecc[ecLen - 1] = gfMul(gen[ecLen - 1], factor);
+                }
+                return ecc;
+            };
+
+            // 버전 1~40 표준 QR 코드워드 사양 (M / L)
+            const VERSION_SPECS = {
+                M: {
+                    1:  { total: 26,   ecPerBlock: 10, blocks: 1 },
+                    2:  { total: 44,   ecPerBlock: 16, blocks: 1 },
+                    3:  { total: 70,   ecPerBlock: 26, blocks: 1 },
+                    4:  { total: 100,  ecPerBlock: 18, blocks: 2 },
+                    5:  { total: 134,  ecPerBlock: 24, blocks: 2 },
+                    6:  { total: 172,  ecPerBlock: 16, blocks: 4 },
+                    7:  { total: 196,  ecPerBlock: 18, blocks: 4 },
+                    8:  { total: 242,  ecPerBlock: 22, blocks: 4 },
+                    9:  { total: 292,  ecPerBlock: 22, blocks: 5 },
+                    10: { total: 346,  ecPerBlock: 26, blocks: 5 },
+                    11: { total: 404,  ecPerBlock: 30, blocks: 5 },
+                    12: { total: 466,  ecPerBlock: 22, blocks: 8 },
+                    13: { total: 532,  ecPerBlock: 22, blocks: 9 },
+                    14: { total: 581,  ecPerBlock: 24, blocks: 9 },
+                    15: { total: 655,  ecPerBlock: 24, blocks: 10 },
+                    16: { total: 733,  ecPerBlock: 28, blocks: 10 },
+                    17: { total: 815,  ecPerBlock: 28, blocks: 11 },
+                    18: { total: 901,  ecPerBlock: 26, blocks: 13 },
+                    19: { total: 991,  ecPerBlock: 26, blocks: 14 },
+                    20: { total: 1085, ecPerBlock: 26, blocks: 16 },
+                    21: { total: 1156, ecPerBlock: 26, blocks: 17 },
+                    22: { total: 1258, ecPerBlock: 28, blocks: 17 },
+                    23: { total: 1364, ecPerBlock: 28, blocks: 18 },
+                    24: { total: 1474, ecPerBlock: 28, blocks: 20 },
+                    25: { total: 1582, ecPerBlock: 30, blocks: 21 },
+                    26: { total: 1696, ecPerBlock: 24, blocks: 27 },
+                    27: { total: 1820, ecPerBlock: 26, blocks: 28 },
+                    28: { total: 1948, ecPerBlock: 26, blocks: 30 },
+                    29: { total: 2080, ecPerBlock: 26, blocks: 32 },
+                    30: { total: 2216, ecPerBlock: 26, blocks: 34 },
+                    31: { total: 2356, ecPerBlock: 26, blocks: 36 },
+                    32: { total: 2500, ecPerBlock: 28, blocks: 37 },
+                    33: { total: 2648, ecPerBlock: 28, blocks: 39 },
+                    34: { total: 2800, ecPerBlock: 28, blocks: 41 },
+                    35: { total: 2956, ecPerBlock: 28, blocks: 43 },
+                    36: { total: 3116, ecPerBlock: 28, blocks: 45 },
+                    37: { total: 3280, ecPerBlock: 28, blocks: 47 },
+                    38: { total: 3448, ecPerBlock: 28, blocks: 49 },
+                    39: { total: 3620, ecPerBlock: 28, blocks: 51 },
+                    40: { total: 3796, ecPerBlock: 28, blocks: 53 }
+                },
+                L: {
+                    1:  { total: 26,   ecPerBlock: 7,  blocks: 1 },
+                    2:  { total: 44,   ecPerBlock: 10, blocks: 1 },
+                    3:  { total: 70,   ecPerBlock: 15, blocks: 1 },
+                    4:  { total: 100,  ecPerBlock: 20, blocks: 1 },
+                    5:  { total: 134,  ecPerBlock: 26, blocks: 1 },
+                    6:  { total: 172,  ecPerBlock: 18, blocks: 2 },
+                    7:  { total: 196,  ecPerBlock: 20, blocks: 2 },
+                    8:  { total: 242,  ecPerBlock: 24, blocks: 2 },
+                    9:  { total: 292,  ecPerBlock: 30, blocks: 2 },
+                    10: { total: 346,  ecPerBlock: 18, blocks: 4 },
+                    11: { total: 404,  ecPerBlock: 20, blocks: 4 },
+                    12: { total: 466,  ecPerBlock: 24, blocks: 4 },
+                    13: { total: 532,  ecPerBlock: 26, blocks: 4 },
+                    14: { total: 581,  ecPerBlock: 30, blocks: 4 },
+                    15: { total: 655,  ecPerBlock: 22, blocks: 6 },
+                    16: { total: 733,  ecPerBlock: 24, blocks: 6 },
+                    17: { total: 815,  ecPerBlock: 28, blocks: 6 },
+                    18: { total: 901,  ecPerBlock: 30, blocks: 6 },
+                    19: { total: 991,  ecPerBlock: 28, blocks: 7 },
+                    20: { total: 1085, ecPerBlock: 28, blocks: 8 },
+                    21: { total: 1156, ecPerBlock: 28, blocks: 8 },
+                    22: { total: 1258, ecPerBlock: 28, blocks: 9 },
+                    23: { total: 1364, ecPerBlock: 30, blocks: 9 },
+                    24: { total: 1474, ecPerBlock: 30, blocks: 10 },
+                    25: { total: 1582, ecPerBlock: 26, blocks: 12 },
+                    26: { total: 1696, ecPerBlock: 28, blocks: 12 },
+                    27: { total: 1820, ecPerBlock: 30, blocks: 12 },
+                    28: { total: 1948, ecPerBlock: 30, blocks: 13 },
+                    29: { total: 2080, ecPerBlock: 30, blocks: 14 },
+                    30: { total: 2216, ecPerBlock: 30, blocks: 15 },
+                    31: { total: 2356, ecPerBlock: 30, blocks: 16 },
+                    32: { total: 2500, ecPerBlock: 30, blocks: 17 },
+                    33: { total: 2648, ecPerBlock: 30, blocks: 18 },
+                    34: { total: 2800, ecPerBlock: 30, blocks: 19 },
+                    35: { total: 2956, ecPerBlock: 30, blocks: 19 },
+                    36: { total: 3116, ecPerBlock: 30, blocks: 20 },
+                    37: { total: 3280, ecPerBlock: 30, blocks: 21 },
+                    38: { total: 3448, ecPerBlock: 30, blocks: 22 },
+                    39: { total: 3620, ecPerBlock: 30, blocks: 24 },
+                    40: { total: 3796, ecPerBlock: 30, blocks: 25 }
+                }
+            };
+
+            const ALIGNMENT_CENTERS = {
+                1: [],
+                2: [6, 18],
+                3: [6, 22],
+                4: [6, 26],
+                5: [6, 30],
+                6: [6, 34],
+                7: [6, 22, 38],
+                8: [6, 24, 42],
+                9: [6, 26, 46],
+                10: [6, 28, 50],
+                11: [6, 30, 54],
+                12: [6, 32, 58],
+                13: [6, 34, 62],
+                14: [6, 26, 46, 66],
+                15: [6, 26, 48, 70],
+                16: [6, 26, 50, 74],
+                17: [6, 30, 54, 78],
+                18: [6, 30, 56, 82],
+                19: [6, 30, 58, 86],
+                20: [6, 34, 62, 90],
+                21: [6, 28, 50, 72, 94],
+                22: [6, 26, 50, 74, 98],
+                23: [6, 30, 54, 78, 102],
+                24: [6, 28, 54, 80, 106],
+                25: [6, 32, 58, 84, 110],
+                26: [6, 30, 58, 86, 114],
+                27: [6, 34, 62, 90, 118],
+                28: [6, 26, 50, 74, 98, 122],
+                29: [6, 30, 54, 78, 102, 126],
+                30: [6, 26, 52, 78, 104, 130],
+                31: [6, 30, 56, 82, 108, 134],
+                32: [6, 34, 60, 86, 112, 138],
+                33: [6, 30, 58, 86, 114, 142],
+                34: [6, 34, 62, 90, 118, 146],
+                35: [6, 30, 54, 78, 102, 126, 150],
+                36: [6, 24, 50, 76, 102, 128, 154],
+                37: [6, 28, 54, 80, 106, 132, 158],
+                38: [6, 32, 58, 84, 110, 136, 162],
+                39: [6, 26, 54, 82, 110, 138, 166],
+                40: [6, 30, 58, 86, 114, 142, 170]
+            };
+
+            const getSpec = (version, level) => VERSION_SPECS[level][version];
+
+            const getDataCapacityBytes = (version, level) => {
+                const spec = getSpec(version, level);
+                const totalEc = spec.ecPerBlock * spec.blocks;
+                const dataCodewords = spec.total - totalEc;
+                const countBits = version <= 9 ? 8 : 16;
+                const overheadBits = 4 + countBits;
+                return Math.max(0, Math.floor((dataCodewords * 8 - overheadBits) / 8));
+            };
+
+            const encodeByteModePayload = (bytes, version, level) => {
+                const spec = getSpec(version, level);
+                const totalEc = spec.ecPerBlock * spec.blocks;
+                const dataCapacityCodewords = spec.total - totalEc;
+                const countBits = version <= 9 ? 8 : 16;
+
+                const bits = [];
+                const pushBits = (val, len) => {
+                    for (let i = len - 1; i >= 0; i--) {
+                        bits.push((val >> i) & 1);
+                    }
+                };
+
+                pushBits(0b0100, 4); // Byte mode
+                pushBits(bytes.length, countBits);
+                for (let i = 0; i < bytes.length; i++) {
+                    pushBits(bytes[i], 8);
+                }
+
+                const maxBits = dataCapacityCodewords * 8;
+                const terminatorLen = Math.min(4, Math.max(0, maxBits - bits.length));
+                pushBits(0, terminatorLen);
+
+                while (bits.length % 8 !== 0) bits.push(0);
+
+                const codewords = [];
+                for (let i = 0; i < bits.length; i += 8) {
+                    let byteVal = 0;
+                    for (let b = 0; b < 8; b++) {
+                        byteVal = (byteVal << 1) | bits[i + b];
+                    }
+                    codewords.push(byteVal);
+                }
+
+                const padBytes = [0xec, 0x11];
+                let padIdx = 0;
+                while (codewords.length < dataCapacityCodewords) {
+                    codewords.push(padBytes[padIdx % 2]);
+                    padIdx++;
+                }
+                return codewords;
+            };
+
+            const interleaveCodewords = (dataCodewords, version, level) => {
+                const spec = getSpec(version, level);
+                const numBlocks = spec.blocks;
+                const ecPerBlock = spec.ecPerBlock;
+                const totalData = dataCodewords.length;
+
+                const shortBlockLen = Math.floor(totalData / numBlocks);
+                const longBlockCount = totalData % numBlocks;
+
+                const dataBlocks = [];
+                const ecBlocks = [];
+                let offset = 0;
+
+                for (let b = 0; b < numBlocks; b++) {
+                    const len = shortBlockLen + (b >= numBlocks - longBlockCount ? 1 : 0);
+                    const slice = dataCodewords.slice(offset, offset + len);
+                    offset += len;
+                    dataBlocks.push(slice);
+                    ecBlocks.push(rsEncode(slice, ecPerBlock));
+                }
+
+                const result = [];
+                const maxDataLen = Math.max(...dataBlocks.map(d => d.length));
+                for (let i = 0; i < maxDataLen; i++) {
+                    for (let b = 0; b < numBlocks; b++) {
+                        if (i < dataBlocks[b].length) result.push(dataBlocks[b][i]);
+                    }
+                }
+                for (let i = 0; i < ecPerBlock; i++) {
+                    for (let b = 0; b < numBlocks; b++) {
+                        result.push(ecBlocks[b][i]);
+                    }
+                }
+                return result;
+            };
+
+            const getRemainderBits = (version) => {
+                if (version >= 2 && version <= 6) return 7;
+                if (version >= 14 && version <= 16) return 3;
+                if (version >= 21 && version <= 27) return 4;
+                if (version >= 28 && version <= 34) return 3;
+                return 0;
+            };
+
+            const createEmptyMatrix = (size) => Array.from({ length: size }, () => new Array(size).fill(null));
+
+            const placeFinderPattern = (matrix, reserved, r0, c0) => {
+                const size = matrix.length;
+                for (let r = -1; r <= 7; r++) {
+                    for (let c = -1; c <= 7; c++) {
+                        const rr = r0 + r;
+                        const cc = c0 + c;
+                        if (rr < 0 || rr >= size || cc < 0 || cc >= size) continue;
+                        const inBorder = (r === -1 || r === 7 || c === -1 || c === 7);
+                        const inOuter = (r === 0 || r === 6 || c === 0 || c === 6);
+                        const inCenter = (r >= 2 && r <= 4 && c >= 2 && c <= 4);
+                        matrix[rr][cc] = (!inBorder && (inOuter || inCenter)) ? 1 : 0;
+                        reserved[rr][cc] = true;
+                    }
+                }
+            };
+
+            const placeAlignmentPattern = (matrix, reserved, rCenter, cCenter) => {
+                for (let r = -2; r <= 2; r++) {
+                    for (let c = -2; c <= 2; c++) {
+                        const rr = rCenter + r;
+                        const cc = cCenter + c;
+                        if (reserved[rr][cc]) continue;
+                        const isDark = (Math.abs(r) === 2 || Math.abs(c) === 2 || (r === 0 && c === 0));
+                        matrix[rr][cc] = isDark ? 1 : 0;
+                        reserved[rr][cc] = true;
+                    }
+                }
+            };
+
+            const reserveFormatAndVersionAreas = (matrix, reserved, version) => {
+                const size = matrix.length;
+                for (let i = 0; i < 9; i++) {
+                    if (i < size) {
+                        reserved[8][i] = true;
+                        reserved[i][8] = true;
+                    }
+                }
+                for (let i = 0; i < 8; i++) {
+                    if (size - 1 - i >= 0) {
+                        reserved[8][size - 1 - i] = true;
+                        reserved[size - 1 - i][8] = true;
+                    }
+                }
+                if (size - 8 >= 0) {
+                    matrix[size - 8][8] = 1;
+                    reserved[size - 8][8] = true;
+                }
+
+                if (version >= 7) {
+                    for (let r = 0; r < 6; r++) {
+                        for (let c = 0; c < 3; c++) {
+                            reserved[r][size - 11 + c] = true;
+                            reserved[size - 11 + c][r] = true;
+                        }
+                    }
+                }
+            };
+
+            const placeTimingPatterns = (matrix, reserved) => {
+                const size = matrix.length;
+                for (let i = 8; i < size - 8; i++) {
+                    const val = (i % 2 === 0) ? 1 : 0;
+                    if (!reserved[6][i]) {
+                        matrix[6][i] = val;
+                        reserved[6][i] = true;
+                    }
+                    if (!reserved[i][6]) {
+                        matrix[i][6] = val;
+                        reserved[i][6] = true;
+                    }
+                }
+            };
+
+            const writeFormatBits = (matrix, level, mask) => {
+                const size = matrix.length;
+                const levelBits = level === 'M' ? 0b00 : 0b01;
+                const data = (levelBits << 3) | mask;
+                let rem = data << 10;
+                const g = 0x537;
+                for (let i = 14; i >= 10; i--) {
+                    if ((rem >> i) & 1) {
+                        rem ^= g << (i - 10);
+                    }
+                }
+                const info = ((data << 10) | rem) ^ 0x5412;
+
+                const coords1 = [
+                    [8, 0], [8, 1], [8, 2], [8, 3], [8, 4], [8, 5], [8, 7], [8, 8],
+                    [7, 8], [5, 8], [4, 8], [3, 8], [2, 8], [1, 8], [0, 8]
+                ];
+                const coords2 = [
+                    [size - 1, 8], [size - 2, 8], [size - 3, 8], [size - 4, 8], [size - 5, 8], [size - 6, 8], [size - 7, 8],
+                    [8, size - 8], [8, size - 7], [8, size - 6], [8, size - 5], [8, size - 4], [8, size - 3], [8, size - 2], [8, size - 1]
+                ];
+
+                for (let i = 0; i < 15; i++) {
+                    const bit = (info >> (14 - i)) & 1;
+                    const [r1, c1] = coords1[i];
+                    const [r2, c2] = coords2[i];
+                    matrix[r1][c1] = bit;
+                    matrix[r2][c2] = bit;
+                }
+            };
+
+            const writeVersionBits = (matrix, version) => {
+                if (version < 7) return;
+                const size = matrix.length;
+                let rem = version << 12;
+                const g = 0x1f25;
+                for (let i = 17; i >= 12; i--) {
+                    if ((rem >> i) & 1) {
+                        rem ^= g << (i - 12);
+                    }
+                }
+                const info = (version << 12) | rem;
+                for (let i = 0; i < 18; i++) {
+                    const bit = (info >> i) & 1;
+                    const r = Math.floor(i / 3);
+                    const c = size - 11 + (i % 3);
+                    matrix[r][c] = bit;
+                    matrix[c][r] = bit;
+                }
+            };
+
+            const applyMaskCondition = (mask, r, c) => {
+                switch (mask) {
+                    case 0: return (r + c) % 2 === 0;
+                    case 1: return r % 2 === 0;
+                    case 2: return c % 3 === 0;
+                    case 3: return (r + c) % 3 === 0;
+                    case 4: return (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0;
+                    case 5: return ((r * c) % 2) + ((r * c) % 3) === 0;
+                    case 6: return (((r * c) % 2) + ((r * c) % 3)) % 2 === 0;
+                    case 7: return (((r + c) % 2) + ((r * c) % 3)) % 2 === 0;
+                    default: return false;
+                }
+            };
+
+            const scoreMatrix = (matrix) => {
+                const size = matrix.length;
+                let penalty = 0;
+
+                for (let r = 0; r < size; r++) {
+                    let run = 1;
+                    for (let c = 1; c < size; c++) {
+                        if (matrix[r][c] === matrix[r][c - 1]) run++;
+                        else {
+                            if (run >= 5) penalty += 3 + (run - 5);
+                            run = 1;
+                        }
+                    }
+                    if (run >= 5) penalty += 3 + (run - 5);
+                }
+
+                for (let c = 0; c < size; c++) {
+                    let run = 1;
+                    for (let r = 1; r < size; r++) {
+                        if (matrix[r][c] === matrix[r - 1][c]) run++;
+                        else {
+                            if (run >= 5) penalty += 3 + (run - 5);
+                            run = 1;
+                        }
+                    }
+                    if (run >= 5) penalty += 3 + (run - 5);
+                }
+
+                for (let r = 0; r < size - 1; r++) {
+                    for (let c = 0; c < size - 1; c++) {
+                        const v = matrix[r][c];
+                        if (v === matrix[r][c + 1] && v === matrix[r + 1][c] && v === matrix[r + 1][c + 1]) {
+                            penalty += 3;
+                        }
+                    }
+                }
+
+                let darkCount = 0;
+                for (let r = 0; r < size; r++) {
+                    for (let c = 0; c < size; c++) {
+                        if (matrix[r][c] === 1) darkCount++;
+                    }
+                }
+                const darkRatio = (darkCount * 100) / (size * size);
+                penalty += Math.floor(Math.abs(darkRatio - 50) / 5) * 10;
+                return penalty;
+            };
+
+            function buildMatrix(text) {
+                const bytes = new TextEncoder().encode(String(text || ' '));
+                let chosenVersion = null;
+                let chosenLevel = 'M';
+                let dataCodewords = null;
+
+                for (const lvl of ['M', 'L']) {
+                    for (let v = 1; v <= 40; v++) {
+                        const cap = getDataCapacityBytes(v, lvl);
+                        if (bytes.length + 3 <= cap) {
+                            chosenVersion = v;
+                            chosenLevel = lvl;
+                            dataCodewords = encodeByteModePayload(bytes, v, lvl);
+                            break;
+                        }
+                    }
+                    if (chosenVersion !== null) break;
+                }
+
+                if (chosenVersion === null) {
+                    throw new Error('주소가 너무 길어 QR 버전 1~40 최대 용량을 초과했습니다.');
+                }
+
+                const interleaved = interleaveCodewords(dataCodewords, chosenVersion, chosenLevel);
+                const bitStream = [];
+                for (const cw of interleaved) {
+                    for (let b = 7; b >= 0; b--) {
+                        bitStream.push((cw >> b) & 1);
+                    }
+                }
+                const remBits = getRemainderBits(chosenVersion);
+                for (let i = 0; i < remBits; i++) bitStream.push(0);
+
+                const size = 17 + chosenVersion * 4;
+                const baseMatrix = createEmptyMatrix(size);
+                const reserved = Array.from({ length: size }, () => new Array(size).fill(false));
+
+                placeFinderPattern(baseMatrix, reserved, 0, 0);
+                placeFinderPattern(baseMatrix, reserved, 0, size - 7);
+                placeFinderPattern(baseMatrix, reserved, size - 7, 0);
+
+                const centers = ALIGNMENT_CENTERS[chosenVersion] || [];
+                for (const r of centers) {
+                    for (const c of centers) {
+                        if ((r === 6 && c === 6) ||
+                            (r === 6 && c === size - 7) ||
+                            (r === size - 7 && c === 6)) continue;
+                        placeAlignmentPattern(baseMatrix, reserved, r, c);
+                    }
+                }
+
+                placeTimingPatterns(baseMatrix, reserved);
+                reserveFormatAndVersionAreas(baseMatrix, reserved, chosenVersion);
+
+                let bitIdx = 0;
+                let row = size - 1;
+                let upward = true;
+
+                while (row > 0) {
+                    if (row === 6) row--;
+                    for (let offset = 0; offset < 2; offset++) {
+                        const col = row - offset;
+                        if (col < 0) continue;
+                        const rRange = upward
+                            ? Array.from({ length: size }, (_, i) => size - 1 - i)
+                            : Array.from({ length: size }, (_, i) => i);
+
+                        for (const r of rRange) {
+                            if (!reserved[r][col]) {
+                                baseMatrix[r][col] = bitIdx < bitStream.length ? bitStream[bitIdx] : 0;
+                                bitIdx++;
+                            }
+                        }
+                    }
+                    row -= 2;
+                    upward = !upward;
+                }
+
+                let bestMatrix = null;
+                let bestScore = Infinity;
+
+                for (let mask = 0; mask < 8; mask++) {
+                    const candidate = baseMatrix.map(r => r.slice());
+                    for (let r = 0; r < size; r++) {
+                        for (let c = 0; c < size; c++) {
+                            if (!reserved[r][c] && applyMaskCondition(mask, r, c)) {
+                                candidate[r][c] ^= 1;
+                            }
+                        }
+                    }
+                    writeFormatBits(candidate, chosenLevel, mask);
+                    writeVersionBits(candidate, chosenVersion);
+                    const sc = scoreMatrix(candidate);
+                    if (sc < bestScore) {
+                        bestScore = sc;
+                        bestMatrix = candidate;
+                    }
+                }
+
+                return { matrix: bestMatrix, version: chosenVersion, level: chosenLevel };
+            }
+
+            window.BuiltinQR = {
+                renderToCanvas(canvas, text, options = {}) {
+                    const { matrix, version } = buildMatrix(text);
+                    const quietZone = options.quietZone ?? 4;
+                    const targetSize = options.size ?? 240;
+                    const totalModules = matrix.length + quietZone * 2;
+                    const scale = Math.max(2, Math.floor(targetSize / totalModules));
+                    const finalPx = totalModules * scale;
+
+                    canvas.width = finalPx;
+                    canvas.height = finalPx;
+
+                    const ctx = canvas.getContext('2d');
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, finalPx, finalPx);
+
+                    ctx.fillStyle = '#0f172a';
+                    for (let r = 0; r < matrix.length; r++) {
+                        for (let c = 0; c < matrix.length; c++) {
+                            if (matrix[r][c] === 1) {
+                                ctx.fillRect(
+                                    (c + quietZone) * scale,
+                                    (r + quietZone) * scale,
+                                    scale,
+                                    scale
+                                );
+                            }
+                        }
+                    }
+                    return version;
+                }
+            };
+        })();
+
+        // =====================================================================
+        // 2. 상태 관리 및 14팀+ 초기 샘플 데이터
+        // =====================================================================
+        const STORAGE_KEY = 'church_praise_vote_state_v3';
+        const DEVICE_VOTES_KEY = 'church_praise_device_votes_v3';
+        const ADMIN_PIN = '1234';
+
+        function createDefaultTeams15() {
+            const sampleNames = [
+                ['호산나 찬양대', '주의 길을 예비하라', '대장년 연합 찬양대'],
+                ['갈릴리 중창단', '내 영혼이 은총 입어', '예배부 중창팀'],
+                ['소망 청년부', '주님 다시 오실 때까지', '청년부 워십팀'],
+                ['할렐루야 앙상블', '시편 150편', '현악·관악 앙상블'],
+                ['임마누엘 성가대', '거룩하다 주 하나님', '오후 성가대'],
+                ['시온 청소년부', '나는 주만 따르리', '중고등부 찬양팀'],
+                ['브니엘 워십', '은혜 아니면', '금요기도회 찬양팀'],
+                ['에벤에셀 남성중창', '주 하나님 지으신 모든 세계', '남선교회 중창단'],
+                ['마라나타 선교팀', '열방을 향한 사랑', '국내외 선교부'],
+                ['샤론 여성중창', '주의 손에 나의 손을 포개고', '여전도회 중창단'],
+                ['다윗의 장막', '다윗처럼', '찬양인도팀'],
+                ['빛과소금 주일학교', '주님 사랑해요', '초등부 찬양팀'],
+                ['감람산 첼로·피아노', '내 구주 예수를 더욱 사랑', '기악 듀오'],
+                ['새노래 부부팀', '함께 걷는 믿음의 길', '가정사역부 찬양팀'],
+                ['기쁨의 소리 합창단', '기뻐하며 경배하세', '시니어 합창단']
+            ];
+            return sampleNames.map(([name, song, description], idx) => ({
+                id: `team-${idx + 1}`,
+                number: idx + 1,
+                name,
+                song,
+                description,
+                graceVotes: 0,
+                regretVotes: 0
+            }));
+        }
+
+        let appState = {
+            settings: {
+                eventTitle: '은혜의 밤 찬양제',
+                eventSubtitle: '하나님께 올려드리는 기쁨의 찬양 (15팀 참가)',
+                votingStatus: 'open' // 'ready' | 'open' | 'closed'
+            },
+            teams: createDefaultTeams15(),
+            updatedAt: Date.now()
+        };
+
+        let deviceVotes = {}; // { [teamId]: 'grace' | 'regret' }
+        let isAdminUnlocked = false;
+        let editingTeamId = null;
+        let pendingVote = null; // { teamId, choice }
+        let isBoardBlind = false;
+        let isBoardCompact = false;
+        let isLargeQrMode = false;
+        let qrNeedsRefreshAfterAdminEdit = false;
+        let savedQrBaseUrl = '';
+        const QR_BASE_URL_STORAGE_KEY = 'church_praise_qr_base_url_v3';
+
+        // 실시간 DB 상태
+        let rtdbBaseUrl = '';
+        let isCloudConnected = false;
+        let rtdbEventSource = null;
+        let rtdbPollTimer = null;
+
+        function loadLocalState() {
+            try {
+                const savedBase = localStorage.getItem(QR_BASE_URL_STORAGE_KEY);
+                if (savedBase) savedQrBaseUrl = savedBase.trim();
+            } catch (e) {}
+
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && Array.isArray(parsed.teams)) {
+                        appState = {
+                            settings: {
+                                eventTitle: parsed.settings?.eventTitle || '은혜의 밤 찬양제',
+                                eventSubtitle: parsed.settings?.eventSubtitle || '하나님께 올려드리는 기쁨의 찬양',
+                                votingStatus: parsed.settings?.votingStatus || 'open'
+                            },
+                            teams: parsed.teams,
+                            updatedAt: parsed.updatedAt || Date.now()
+                        };
+                    }
+                }
+            } catch (e) {}
+
+            try {
+                const vRaw = localStorage.getItem(DEVICE_VOTES_KEY);
+                if (vRaw) {
+                    deviceVotes = JSON.parse(vRaw) || {};
+                }
+            } catch (e) {
+                deviceVotes = {};
+            }
+        }
+
+        function saveStateLocalFallback() {
+            appState.updatedAt = Date.now();
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            } catch (e) {}
+        }
+
+        function saveDeviceVotes() {
+            try {
+                localStorage.setItem(DEVICE_VOTES_KEY, JSON.stringify(deviceVotes));
+            } catch (e) {}
+        }
+
+        // =====================================================================
+        // 3. URL 파라미터(?d=...) 초고압축 직렬화 / 복원 (14팀~30팀+ 대응)
+        // =====================================================================
+        let cachedEncodedPayload = '';
+        let lastPayloadFingerprint = '';
+
+        function bytesToBase64Url(bytes) {
+            let bin = '';
+            const chunkSize = 8192;
+            for (let i = 0; i < bytes.length; i += chunkSize) {
+                const slice = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+                for (let j = 0; j < slice.length; j++) {
+                    bin += String.fromCharCode(slice[j]);
+                }
+            }
+            return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        }
+
+        function base64UrlToBytes(b64url) {
+            let b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
+            while (b64.length % 4 !== 0) b64 += '=';
+            const bin = atob(b64);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) {
+                bytes[i] = bin.charCodeAt(i);
+            }
+            return bytes;
+        }
+
+        function cleanCompactText(str, maxLen = 80) {
+            const cleaned = String(str || '').replace(/\s+/g, ' ').trim();
+            return cleaned.length > maxLen ? cleaned.slice(0, maxLen) : cleaned;
+        }
+
+        function buildCompactSchema(stateObj, trimDescLimit = 40) {
+            const statusCodeMap = { open: 1, ready: 0, closed: 2 };
+            return {
+                s: statusCodeMap[stateObj.settings.votingStatus] ?? 1,
+                t: cleanCompactText(stateObj.settings.eventTitle || '은혜의 밤 찬양제', 36),
+                b: cleanCompactText(stateObj.settings.eventSubtitle || '', 44),
+                // 배열 축약: [순번, 참가번호, 팀명, 찬양곡명, 소개(선택)]
+                m: [...stateObj.teams]
+                    .sort((a, b) => a.number - b.number)
+                    .map((tm, idx) => {
+                        const row = [
+                            idx + 1,
+                            Number(tm.number) || (idx + 1),
+                            cleanCompactText(tm.name || '', 30),
+                            cleanCompactText(tm.song || '', 36)
+                        ];
+                        const descShort = cleanCompactText(tm.description || '', trimDescLimit);
+                        if (descShort) row.push(descShort);
+                        return row;
+                    })
+            };
+        }
+
+        async function compressBytesIfSupported(utf8Bytes) {
+            if (typeof CompressionStream === 'function') {
+                try {
+                    const cs = new CompressionStream('deflate-raw');
+                    const writer = cs.writable.getWriter();
+                    writer.write(utf8Bytes);
+                    writer.close();
+                    const compressedBuf = await new Response(cs.readable).arrayBuffer();
+                    const compBytes = new Uint8Array(compressedBuf);
+                    const pref = new Uint8Array(compBytes.length + 1);
+                    pref[0] = 122; // 'z'
+                    pref.set(compBytes, 1);
+                    const zEncoded = bytesToBase64Url(pref);
+                    const rawEncoded = 'u' + bytesToBase64Url(utf8Bytes);
+                    return zEncoded.length < rawEncoded.length ? zEncoded : rawEncoded;
+                } catch (e) {}
+            }
+            return 'u' + bytesToBase64Url(utf8Bytes);
+        }
+
+        async function decompressPayloadString(encodedStr) {
+            if (!encodedStr) return null;
+            const trimmed = encodedStr.trim();
+            const prefix = trimmed[0];
+
+            if (prefix === 'z' && typeof DecompressionStream === 'function') {
+                try {
+                    const compBytes = base64UrlToBytes(trimmed.slice(1));
+                    const ds = new DecompressionStream('deflate-raw');
+                    const writer = ds.writable.getWriter();
+                    writer.write(compBytes);
+                    writer.close();
+                    const decompBuf = await new Response(ds.readable).arrayBuffer();
+                    return new TextDecoder().decode(decompBuf);
+                } catch (e) {
+                    return null;
+                }
+            }
+
+            if (prefix === 'u') {
+                return new TextDecoder().decode(base64UrlToBytes(trimmed.slice(1)));
+            }
+
+            return new TextDecoder().decode(base64UrlToBytes(trimmed));
+        }
+
+        function getStateShareFingerprint(stateObj) {
+            return JSON.stringify({
+                s: stateObj.settings.votingStatus,
+                t: stateObj.settings.eventTitle,
+                b: stateObj.settings.eventSubtitle,
+                m: [...stateObj.teams]
+                    .sort((a, b) => a.number - b.number)
+                    .map(tm => [tm.id, tm.number, tm.name, tm.song, tm.description])
+            });
+        }
+
+        async function encodeSharePayloadAsync(stateObj) {
+            const fp = getStateShareFingerprint(stateObj);
+            if (fp === lastPayloadFingerprint && cachedEncodedPayload) {
+                return cachedEncodedPayload;
+            }
+            const compact = buildCompactSchema(stateObj, 40);
+            const utf8Bytes = new TextEncoder().encode(JSON.stringify(compact));
+            const encoded = await compressBytesIfSupported(utf8Bytes);
+            lastPayloadFingerprint = fp;
+            cachedEncodedPayload = encoded;
+            return encoded;
+        }
+
+        function encodeSharePayloadSyncFallback(stateObj) {
+            const fp = getStateShareFingerprint(stateObj);
+            if (fp === lastPayloadFingerprint && cachedEncodedPayload) {
+                return cachedEncodedPayload;
+            }
+            const compact = buildCompactSchema(stateObj, 40);
+            const utf8Bytes = new TextEncoder().encode(JSON.stringify(compact));
+            return 'u' + bytesToBase64Url(utf8Bytes);
+        }
+
+        async function decodeSharePayloadAsync(encodedStr) {
+            try {
+                const jsonStr = await decompressPayloadString(encodedStr);
+                if (!jsonStr) return null;
+                const compact = JSON.parse(jsonStr);
+                if (!compact || typeof compact !== 'object' || !Array.isArray(compact.m)) return null;
+
+                const statusCodeRev = { 1: 'open', 0: 'ready', 2: 'closed' };
+                const decodedTeams = compact.m.map((arr, idx) => {
+                    if (Array.isArray(arr)) {
+                        return {
+                            id: `team-${arr[0] || (idx + 1)}`,
+                            number: Number(arr[1]) || (idx + 1),
+                            name: String(arr[2] || ''),
+                            song: String(arr[3] || ''),
+                            description: String(arr[4] || ''),
+                            graceVotes: 0,
+                            regretVotes: 0
+                        };
+                    }
+                    return {
+                        id: String(arr.i || `team-${idx + 1}`),
+                        number: Number(arr.n) || (idx + 1),
+                        name: String(arr.m || arr.name || ''),
+                        song: String(arr.p || arr.song || ''),
+                        description: String(arr.d || arr.description || ''),
+                        graceVotes: Number(arr.b) || 0,
+                        regretVotes: Number(arr.a) || 0
+                    };
+                }).filter(t => t.name);
+
+                return {
+                    settings: {
+                        eventTitle: String(compact.t || '은혜의 밤 찬양제'),
+                        eventSubtitle: String(compact.b || '하나님께 올려드리는 기쁨의 찬양'),
+                        votingStatus: statusCodeRev[compact.s] || 'open'
+                    },
+                    teams: decodedTeams
+                };
+            } catch (e) {
+                return null;
+            }
+        }
+
+        async function syncUrlQueryWithCurrentState() {
+            try {
+                const locHref = window.location.href || '';
+                if (!isHttpOrHttpsUrl(locHref)) return;
+
+                const currentUrl = new URL(locHref);
+                if (isCloudConnected && rtdbBaseUrl) {
+                    currentUrl.searchParams.set('db', rtdbBaseUrl);
+                    currentUrl.searchParams.delete('d');
+                } else {
+                    currentUrl.searchParams.delete('db');
+                    const encoded = await encodeSharePayloadAsync(appState);
+                    if (encoded) {
+                        currentUrl.searchParams.set('d', encoded);
+                    }
+                }
+                window.history.replaceState({}, '', currentUrl.toString());
+            } catch (e) {}
+        }
+
+        // =====================================================================
+        // 3-B. 방어적 쿼리/해시 파라미터 파싱 (?mode=vote?d=... / # 뒤 파라미터 대응)
+        // =====================================================================
+        function extractResilientQueryParams(rawHref) {
+            const result = {
+                mode: '',
+                db: '',
+                d: ''
+            };
+            const text = String(rawHref || '').trim();
+            if (!text) return result;
+
+            const collectFromSegment = (seg) => {
+                if (!seg) return;
+                // '?mode=vote?d=...' 또는 '&' 또는 '#' 뒤 섞인 파라미터를 모두 분리
+                const normalized = seg.replace(/^[?#]+/, '').replace(/\?/g, '&');
+                const parts = normalized.split('&').filter(Boolean);
+                for (const part of parts) {
+                    const eqIdx = part.indexOf('=');
+                    const rawKey = (eqIdx >= 0 ? part.slice(0, eqIdx) : part).trim().toLowerCase();
+                    const rawVal = eqIdx >= 0 ? part.slice(eqIdx + 1).trim() : '';
+                    let decodedVal = rawVal;
+                    try {
+                        decodedVal = decodeURIComponent(rawVal.replace(/\+/g, ' ')).trim();
+                    } catch (e) {
+                        decodedVal = rawVal.trim();
+                    }
+                    if (rawKey === 'mode' && decodedVal) result.mode = decodedVal.toLowerCase();
+                    if (rawKey === 'db' && decodedVal) result.db = decodedVal;
+                    if (rawKey === 'd' && decodedVal) result.d = decodedVal;
+                }
+            };
+
+            const qIndex = text.indexOf('?');
+            const hIndex = text.indexOf('#');
+
+            if (qIndex >= 0) {
+                const afterQ = hIndex > qIndex ? text.slice(qIndex + 1, hIndex) : text.slice(qIndex + 1);
+                collectFromSegment(afterQ);
+            }
+            if (hIndex >= 0) {
+                const afterH = text.slice(hIndex + 1);
+                if (afterH.includes('=') || afterH.includes('?')) {
+                    collectFromSegment(afterH);
+                }
+            }
+
+            return result;
+        }
+                }
+                window.history.replaceState({}, '', currentUrl.toString());
+            } catch (e) {}
+        }
+
+        // =====================================================================
+        // 4. 선택적 Firebase Realtime Database 실시간 연동
+        // =====================================================================
+        function normalizeRtdbUrl(rawUrl) {
+            const trimmed = String(rawUrl || '').trim().replace(/\/+$/, '');
+            if (!trimmed) return '';
+            if (!/^https:\/\/[a-zA-Z0-9.-]+(\.firebaseio\.com|\.firebasedatabase\.app)(\/.*)?$/.test(trimmed)) {
+                return '';
+            }
+            return trimmed;
+        }
+
+        function stopRealtimeListeners() {
+            if (rtdbEventSource) {
+                try { rtdbEventSource.close(); } catch (e) {}
+                rtdbEventSource = null;
+            }
+            if (rtdbPollTimer) {
+                clearInterval(rtdbPollTimer);
+                rtdbPollTimer = null;
+            }
+        }
+
+        async function pushStateToRealtimeDb() {
+            if (!isCloudConnected || !rtdbBaseUrl) return;
+            try {
+                const endpoint = `${rtdbBaseUrl}/praise_vote_room.json`;
+                await fetch(endpoint, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(appState)
+                });
+            } catch (e) {}
+        }
+
+        function applyRemoteStateSnapshot(remoteData) {
+            if (!remoteData || typeof remoteData !== 'object') return;
+            if (!Array.isArray(remoteData.teams)) return;
+            if (remoteData.updatedAt && appState.updatedAt && remoteData.updatedAt < appState.updatedAt) {
+                return;
+            }
+            appState = {
+                settings: {
+                    eventTitle: remoteData.settings?.eventTitle || appState.settings.eventTitle,
+                    eventSubtitle: remoteData.settings?.eventSubtitle || appState.settings.eventSubtitle,
+                    votingStatus: remoteData.settings?.votingStatus || appState.settings.votingStatus
+                },
+                teams: remoteData.teams,
+                updatedAt: remoteData.updatedAt || Date.now()
+            };
+            saveStateLocalFallback();
+            renderAll();
+        }
+
+        function startRealtimeSync(dbUrl) {
+            const cleanUrl = normalizeRtdbUrl(dbUrl);
+            if (!cleanUrl) return false;
+
+            stopRealtimeListeners();
+            rtdbBaseUrl = cleanUrl;
+            isCloudConnected = true;
+            updateSyncBadge();
+
+            const endpoint = `${rtdbBaseUrl}/praise_vote_room.json`;
+
+            fetch(endpoint)
+                .then(res => res.ok ? res.json() : null)
+                .then(data => {
+                    if (data) {
+                        applyRemoteStateSnapshot(data);
+                    } else {
+                        pushStateToRealtimeDb();
+                    }
+                })
+                .catch(() => {});
+
+            if (typeof EventSource === 'function') {
+                try {
+                    const es = new EventSource(endpoint);
+                    es.addEventListener('put', (ev) => {
+                        try {
+                            const parsed = JSON.parse(ev.data);
+                            if (parsed && parsed.path === '/' && parsed.data) {
+                                applyRemoteStateSnapshot(parsed.data);
+                            }
+                        } catch (err) {}
+                    });
+                    es.addEventListener('patch', () => {
+                        fetch(endpoint)
+                            .then(r => r.ok ? r.json() : null)
+                            .then(d => d && applyRemoteStateSnapshot(d))
+                            .catch(() => {});
+                    });
+                    rtdbEventSource = es;
+                } catch (e) {}
+            }
+
+            rtdbPollTimer = setInterval(() => {
+                fetch(endpoint)
+                    .then(r => r.ok ? r.json() : null)
+                    .then(d => d && applyRemoteStateSnapshot(d))
+                    .catch(() => {});
+            }, 3500);
+
+            return true;
+        }
+
+        window.connectRealtimeDb = function() {
+            const input = document.getElementById('admin-rtdb-url');
+            const ok = startRealtimeSync(input.value);
+            if (!ok) {
+                showToast('올바른 Firebase Realtime Database 주소(https://...firebaseio.com)를 입력해 주세요.', 'error');
+                return;
+            }
+            pushStateToRealtimeDb();
+            syncUrlQueryWithCurrentState();
+            updateAdminRtdbUi();
+            showToast('실시간 DB가 연결되었습니다! QR코드에 ?db=... 주소가 반영됩니다.', 'success');
+        };
+
+        window.disconnectRealtimeDb = function() {
+            stopRealtimeListeners();
+            isCloudConnected = false;
+            rtdbBaseUrl = '';
+            updateSyncBadge();
+            updateAdminRtdbUi();
+            syncUrlQueryWithCurrentState();
+            showToast('실시간 DB 연결을 해제했습니다. (?d=... 공유 모드)', 'info');
+        };
+
+        function updateSyncBadge() {
+            const badge = document.getElementById('header-sync-badge');
+            if (!badge) return;
+            if (isCloudConnected && rtdbBaseUrl) {
+                badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800';
+                badge.textContent = '🌐 실시간 DB 동기화';
+            } else {
+                badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900';
+                badge.textContent = '📦 URL 팀 목록 공유';
+            }
+        }
+
+        function updateAdminRtdbUi() {
+            const pill = document.getElementById('rtdb-status-pill');
+            const input = document.getElementById('admin-rtdb-url');
+            if (!pill || !input) return;
+            if (isCloudConnected && rtdbBaseUrl) {
+                pill.className = 'px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800';
+                pill.textContent = '🟢 실시간 연결됨';
+                if (!input.value) input.value = rtdbBaseUrl;
+            } else {
+                pill.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600';
+                pill.textContent = '미연결 (URL ?d=... 공유 모드)';
+            }
+        }
+
+        // =====================================================================
+        // 5. 탭 전환, 관리자 인증, 팀 CRUD 및 상태 제어
+        // =====================================================================
+        function switchTab(tabName) {
+            const voteSec = document.getElementById('view-vote');
+            const boardSec = document.getElementById('view-board');
+            const adminSec = document.getElementById('view-admin');
+
+            const voteBtn = document.getElementById('tab-btn-vote');
+            const boardBtn = document.getElementById('tab-btn-board');
+            const adminBtn = document.getElementById('tab-btn-admin');
+
+            voteSec.classList.toggle('hidden', tabName !== 'vote');
+            boardSec.classList.toggle('hidden', tabName !== 'board');
+            adminSec.classList.toggle('hidden', tabName !== 'admin');
+
+            voteBtn.className = `${tabName === 'vote' ? 'tab-active' : 'tab-inactive'} py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all`;
+            boardBtn.className = `${tabName === 'board' ? 'tab-active' : 'tab-inactive'} py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all`;
+            adminBtn.className = `${tabName === 'admin' ? 'tab-active' : 'tab-inactive'} py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 transition-all`;
+
+            if (tabName === 'board') renderBoardView();
+            if (tabName === 'admin') renderAdminView();
+        }
+
+        window.handleAdminTabClick = function() {
+            switchTab('admin');
+        };
+
+        window.submitAdminPin = function(e) {
+            e.preventDefault();
+            const pinInput = document.getElementById('admin-pin-input');
+            const errEl = document.getElementById('admin-pin-error');
+            if (pinInput.value.trim() === ADMIN_PIN) {
+                isAdminUnlocked = true;
+                errEl.classList.add('hidden');
+                pinInput.value = '';
+                renderAdminView();
+                showToast('관리자 모드가 열렸습니다.', 'success');
+            } else {
+                errEl.classList.remove('hidden');
+            }
+        };
+
+        window.lockAdminMode = function() {
+            isAdminUnlocked = false;
+            editingTeamId = null;
+            renderAdminView();
+            showToast('관리자 모드를 잠갔습니다.', 'info');
+        };
+
+        window.setVotingStatus = function(statusKey) {
+            if (!['ready', 'open', 'closed'].includes(statusKey)) return;
+            appState.settings.votingStatus = statusKey;
+            persistAndBroadcastChanges();
+            renderAll();
+            const labelMap = { ready: '투표 준비 중', open: '투표 진행 중', closed: '투표 마감됨' };
+            showToast(`투표 상태가 '${labelMap[statusKey]}'(으)로 변경되었습니다.`, 'info');
+        };
+
+        window.handleEventMetaChange = function() {
+            const titleEl = document.getElementById('admin-event-title');
+            const subEl = document.getElementById('admin-event-subtitle');
+            appState.settings.eventTitle = titleEl.value.trim() || '은혜의 밤 찬양제';
+            appState.settings.eventSubtitle = subEl.value;
+            persistAndBroadcastChanges(false);
+            updateHeaderAndMetaTexts();
+            renderVoteView();
+            renderBoardView();
+        };
+
+        window.fillNextTeamNumber = function() {
+            const maxNum = appState.teams.reduce((acc, t) => Math.max(acc, Number(t.number) || 0), 0);
+            document.getElementById('team-input-number').value = maxNum + 1;
+        };
+
+        window.saveTeamFromForm = function(e) {
+            e.preventDefault();
+            const numVal = parseInt(document.getElementById('team-input-number').value, 10);
+            const nameVal = document.getElementById('team-input-name').value.trim();
+            const songVal = document.getElementById('team-input-song').value.trim();
+            const descVal = document.getElementById('team-input-desc').value.trim();
+
+            if (!nameVal || isNaN(numVal) || numVal < 1) {
+                showToast('참가 번호(1 이상)와 팀 이름을 정확히 입력해 주세요.', 'error');
+                return;
+            }
+
+            if (editingTeamId) {
+                appState.teams = appState.teams.map(t => t.id === editingTeamId ? {
+                    ...t,
+                    number: numVal,
+                    name: nameVal,
+                    song: songVal,
+                    description: descVal
+                } : t);
+                showToast(`'${nameVal}' 팀 정보가 수정되었습니다.`, 'success');
+                editingTeamId = null;
+            } else {
+                const newId = `team-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+                appState.teams.push({
+                    id: newId,
+                    number: numVal,
+                    name: nameVal,
+                    song: songVal,
+                    description: descVal,
+                    graceVotes: 0,
+                    regretVotes: 0
+                });
+                showToast(`'${numVal}번 ${nameVal}' 팀이 추가되었습니다.`, 'success');
+            }
+
+            appState.teams.sort((a, b) => a.number - b.number);
+            resetTeamForm();
+            persistAndBroadcastChanges();
+            renderAll();
+        };
+
+        window.startEditTeam = function(teamId) {
+            const target = appState.teams.find(t => t.id === teamId);
+            if (!target) return;
+            editingTeamId = target.id;
+            document.getElementById('admin-form-heading').innerHTML = '<span>✏️</span><span>참가 팀 정보 수정</span>';
+            document.getElementById('admin-submit-team-btn').textContent = '수정 내용 저장';
+            document.getElementById('admin-cancel-edit-btn').classList.remove('hidden');
+
+            document.getElementById('team-input-number').value = target.number;
+            document.getElementById('team-input-name').value = target.name;
+            document.getElementById('team-input-song').value = target.song || '';
+            document.getElementById('team-input-desc').value = target.description || '';
+
+            document.getElementById('admin-team-form-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        };
+
+        window.cancelEditTeam = function() {
+            editingTeamId = null;
+            resetTeamForm();
+        };
+
+        function resetTeamForm() {
+            document.getElementById('admin-form-heading').innerHTML = '<span>➕</span><span>새 참가 팀 추가</span>';
+            document.getElementById('admin-submit-team-btn').textContent = '팀 목록에 추가하기';
+            document.getElementById('admin-cancel-edit-btn').classList.add('hidden');
+            document.getElementById('team-input-name').value = '';
+            document.getElementById('team-input-song').value = '';
+            document.getElementById('team-input-desc').value = '';
+            fillNextTeamNumber();
+        }
+
+        window.deleteTeamById = function(teamId) {
+            const target = appState.teams.find(t => t.id === teamId);
+            if (!target) return;
+            appState.teams = appState.teams.filter(t => t.id !== teamId);
+            if (editingTeamId === teamId) cancelEditTeam();
+            persistAndBroadcastChanges();
+            renderAll();
+            showToast(`'${target.name}' 팀이 삭제되었습니다.`, 'info');
+        };
+
+        window.renumberTeamsSequentially = function() {
+            appState.teams = [...appState.teams]
+                .sort((a, b) => a.number - b.number)
+                .map((t, idx) => ({ ...t, number: idx + 1 }));
+            persistAndBroadcastChanges();
+            renderAll();
+            showToast(`1번부터 ${appState.teams.length}번까지 순번을 정렬했습니다.`, 'success');
+        };
+
+        window.resetAllVotesConfirm = function() {
+            appState.teams = appState.teams.map(t => ({
+                ...t,
+                graceVotes: 0,
+                regretVotes: 0
+            }));
+            deviceVotes = {};
+            saveDeviceVotes();
+            persistAndBroadcastChanges();
+            renderAll();
+            showToast('모든 팀의 득표수와 기기 투표 기록이 초기화되었습니다.', 'info');
+        };
+
+        function persistAndBroadcastChanges(syncUrl = true) {
+            cachedEncodedPayload = '';
+            lastPayloadFingerprint = '';
+            qrNeedsRefreshAfterAdminEdit = true;
+            updateAdminAndHeaderQrBadges();
+            saveStateLocalFallback();
+            if (isCloudConnected) {
+                pushStateToRealtimeDb();
+            }
+            if (syncUrl) {
+                syncUrlQueryWithCurrentState();
+            }
+        }
+
+        function updateAdminAndHeaderQrBadges() {
+            const headerQrBadge = document.getElementById('header-qr-sync-badge');
+            const adminApplyBadge = document.getElementById('admin-apply-status-badge');
+            const qrFreshBadge = document.getElementById('qr-freshness-badge');
+
+            if (qrNeedsRefreshAfterAdminEdit) {
+                if (headerQrBadge) {
+                    headerQrBadge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300';
+                    headerQrBadge.textContent = 'QR 갱신 필요';
+                }
+                if (adminApplyBadge) {
+                    adminApplyBadge.className = 'px-2.5 py-1 rounded-lg bg-amber-100 text-amber-950 text-xs font-extrabold';
+                    adminApplyBadge.textContent = '적용됨 · QR 최신화 필요';
+                }
+                if (qrFreshBadge) {
+                    qrFreshBadge.className = 'px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 font-extrabold text-[11px]';
+                    qrFreshBadge.textContent = '수정 반영 중';
+                }
+            } else {
+                if (headerQrBadge) {
+                    headerQrBadge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200';
+                    headerQrBadge.textContent = 'QR 최신 반영됨';
+                }
+                if (adminApplyBadge) {
+                    adminApplyBadge.className = 'px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-extrabold';
+                    adminApplyBadge.textContent = '✓ 적용됨 · QR 반영 완료';
+                }
+                if (qrFreshBadge) {
+                    qrFreshBadge.className = 'px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-extrabold text-[11px]';
+                    qrFreshBadge.textContent = '최신 팀 목록 반영됨';
+                }
+            }
+        }
+
+        // =====================================================================
+        // 6. 투표 실행 및 모달 처리
+        // =====================================================================
+        window.openVoteConfirmModal = function(teamId, choice) {
+            if (appState.settings.votingStatus !== 'open') {
+                showToast('현재 투표 진행 중 상태가 아닙니다.', 'error');
+                return;
+            }
+            if (deviceVotes[teamId]) {
+                showToast('이미 이 팀에 투표를 완료하셨습니다.', 'info');
+                return;
+            }
+            const team = appState.teams.find(t => t.id === teamId);
+            if (!team) return;
+
+            pendingVote = { teamId, choice };
+            const badge = document.getElementById('confirm-choice-badge');
+            const submitBtn = document.getElementById('confirm-vote-submit-btn');
+            document.getElementById('confirm-team-title').textContent = `${team.number}번 ${team.name}`;
+
+            if (choice === 'grace') {
+                badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800';
+                badge.textContent = '✨ 은혜받았다';
+                submitBtn.className = 'py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold shadow-sm';
+            } else {
+                badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-slate-200 text-slate-800';
+                badge.textContent = '🤔 아쉽다';
+                submitBtn.className = 'py-3 rounded-xl bg-slate-700 hover:bg-slate-800 text-white text-xs sm:text-sm font-extrabold shadow-sm';
+            }
+
+            const modal = document.getElementById('vote-confirm-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        };
+
+        window.closeVoteConfirmModal = function() {
+            pendingVote = null;
+            const modal = document.getElementById('vote-confirm-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        };
+
+        window.executeConfirmedVote = function() {
+            if (!pendingVote) return;
+            const { teamId, choice } = pendingVote;
+            if (deviceVotes[teamId] || appState.settings.votingStatus !== 'open') {
+                closeVoteConfirmModal();
+                return;
+            }
+
+            appState.teams = appState.teams.map(t => {
+                if (t.id !== teamId) return t;
+                return {
+                    ...t,
+                    graceVotes: (Number(t.graceVotes) || 0) + (choice === 'grace' ? 1 : 0),
+                    regretVotes: (Number(t.regretVotes) || 0) + (choice === 'regret' ? 1 : 0)
+                };
+            });
+
+            deviceVotes[teamId] = choice;
+            saveDeviceVotes();
+            persistAndBroadcastChanges(false);
+            closeVoteConfirmModal();
+            renderAll();
+            showToast(choice === 'grace' ? '✨ 은혜받았다로 투표했습니다!' : '🤔 아쉽다로 투표했습니다.', 'success');
+        };
+
+        // =====================================================================
+        // 7. 화면 렌더링 (투표 / 전광판 / 관리자)
+        // =====================================================================
+        function updateHeaderAndMetaTexts() {
+            document.title = `${appState.settings.eventTitle} · 현장 투표 및 집계`;
+            document.getElementById('header-event-title').textContent = appState.settings.eventTitle;
+            document.getElementById('vote-event-title').textContent = appState.settings.eventTitle;
+            document.getElementById('vote-event-subtitle').textContent = appState.settings.eventSubtitle || '';
+            document.getElementById('board-event-title').textContent = `${appState.settings.eventTitle} 실시간 집계`;
+
+            const status = appState.settings.votingStatus;
+            const badge = document.getElementById('header-status-badge');
+            const notice = document.getElementById('vote-status-notice');
+            const boardPill = document.getElementById('board-status-pill');
+
+            if (status === 'open') {
+                badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800';
+                badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span>투표 진행 중';
+
+                notice.className = 'mt-3.5 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-bold flex items-center gap-2 bg-emerald-50 text-emerald-900 border border-emerald-200';
+                notice.innerHTML = '<span>🟢</span><span>투표가 진행 중입니다. 각 팀마다 \'은혜받았다\' 또는 \'아쉽다\'를 선택해 주세요.</span>';
+
+                boardPill.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300';
+                boardPill.textContent = '투표 진행 중';
+            } else if (status === 'ready') {
+                badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-900';
+                badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500"></span>투표 준비 중';
+
+                notice.className = 'mt-3.5 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-bold flex items-center gap-2 bg-amber-50 text-amber-950 border border-amber-200';
+                notice.innerHTML = '<span>⏸️</span><span>현재 투표 준비 중입니다. 진행자가 투표를 시작하면 버튼이 활성화됩니다.</span>';
+
+                boardPill.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-400/20 text-amber-300';
+                boardPill.textContent = '투표 준비 중';
+            } else {
+                badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800';
+                badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-500"></span>투표 마감됨';
+
+                notice.className = 'mt-3.5 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-bold flex items-center gap-2 bg-rose-50 text-rose-900 border border-rose-200';
+                notice.innerHTML = '<span>🔴</span><span>투표가 마감되었습니다. 전광판에서 집계 결과를 확인해 주세요.</span>';
+
+                boardPill.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/20 text-rose-300';
+                boardPill.textContent = '투표 마감됨';
+            }
+        }
+
+        window.clearVoteSearch = function() {
+            document.getElementById('vote-search-input').value = '';
+            renderVoteView();
+        };
+
+        function renderVoteView() {
+            const totalTeams = appState.teams.length;
+            const votedCount = appState.teams.filter(t => Boolean(deviceVotes[t.id])).length;
+            const pct = totalTeams > 0 ? Math.round((votedCount / totalTeams) * 100) : 0;
+
+            document.getElementById('vote-progress-text').textContent = `${votedCount} / ${totalTeams}팀 (${pct}%)`;
+            document.getElementById('vote-total-teams-text').textContent = `${totalTeams}팀`;
+            document.getElementById('vote-progress-bar').style.width = `${pct}%`;
+
+            const qInput = document.getElementById('vote-search-input');
+            const query = (qInput.value || '').trim().toLowerCase();
+            document.getElementById('vote-search-clear').classList.toggle('hidden', !query);
+
+            const filterVal = document.getElementById('vote-filter-select').value;
+            const sortVal = document.getElementById('vote-sort-select').value;
+
+            let list = [...appState.teams];
+
+            if (query) {
+                list = list.filter(t =>
+                    String(t.number).includes(query) ||
+                    (t.name || '').toLowerCase().includes(query) ||
+                    (t.song || '').toLowerCase().includes(query) ||
+                    (t.description || '').toLowerCase().includes(query)
+                );
+            }
+
+            if (filterVal === 'unvoted') {
+                list = list.filter(t => !deviceVotes[t.id]);
+            } else if (filterVal === 'voted') {
+                list = list.filter(t => Boolean(deviceVotes[t.id]));
+            }
+
+            if (sortVal === 'unvoted_first') {
+                list.sort((a, b) => {
+                    const av = deviceVotes[a.id] ? 1 : 0;
+                    const bv = deviceVotes[b.id] ? 1 : 0;
+                    if (av !== bv) return av - bv;
+                    return a.number - b.number;
+                });
+            } else {
+                list.sort((a, b) => a.number - b.number);
+            }
+
+            const container = document.getElementById('vote-teams-list');
+            if (list.length === 0) {
+                container.innerHTML = `
+                    <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2">
+                        <p class="text-sm font-extrabold text-slate-700">조건에 맞는 참가 팀이 없습니다.</p>
+                        <p class="text-xs text-slate-500">검색어를 지우거나 필터를 '전체 팀 보기'로 변경해 보세요.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const isVotingOpen = appState.settings.votingStatus === 'open';
+
+            container.innerHTML = list.map(team => {
+                const myChoice = deviceVotes[team.id]; // 'grace' | 'regret' | undefined
+                const alreadyVoted = Boolean(myChoice);
+                const disabledAttr = (!isVotingOpen || alreadyVoted) ? 'disabled' : '';
+
+                const graceStyle = myChoice === 'grace'
+                    ? 'bg-emerald-600 text-white border-emerald-600 ring-2 ring-emerald-300'
+                    : alreadyVoted
+                        ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                        : !isVotingOpen
+                            ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                            : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-300 shadow-2xs';
+
+                const regretStyle = myChoice === 'regret'
+                    ? 'bg-slate-700 text-white border-slate-700 ring-2 ring-slate-300'
+                    : alreadyVoted
+                        ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                        : !isVotingOpen
+                            ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                            : 'bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-300 shadow-2xs';
+
+                return `
+                    <article class="bg-white rounded-2xl border ${alreadyVoted ? 'border-emerald-200/90' : 'border-slate-200/90'} p-4 shadow-2xs flex flex-col justify-between gap-3.5">
+                        <div class="space-y-1.5 min-w-0">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg bg-slate-900 text-white text-xs font-extrabold">
+                                    ${escapeHtml(String(team.number))}번
+                                </span>
+                                ${alreadyVoted ? `
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${myChoice === 'grace' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'}">
+                                        ${myChoice === 'grace' ? '✓ 은혜받았다 투표완료' : '✓ 아쉽다 투표완료'}
+                                    </span>
+                                ` : `
+                                    <span class="text-[11px] font-semibold text-slate-400">미투표</span>
+                                `}
+                            </div>
+                            <h3 class="text-base sm:text-lg font-extrabold text-slate-900 safe-text">${escapeHtml(team.name)}</h3>
+                            ${team.song ? `<p class="text-xs sm:text-sm font-bold text-amber-800 safe-text">🎵 ${escapeHtml(team.song)}</p>` : ''}
+                            ${team.description ? `<p class="text-xs text-slate-500 safe-text">${escapeHtml(team.description)}</p>` : ''}
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2.5 pt-1">
+                            <button type="button" ${disabledAttr} onclick="openVoteConfirmModal('${escapeAttr(team.id)}', 'grace')"
+                                class="vote-btn-grace py-3 px-2.5 rounded-xl border text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 ${graceStyle}">
+                                <span>✨</span>
+                                <span>은혜받았다</span>
+                            </button>
+                            <button type="button" ${disabledAttr} onclick="openVoteConfirmModal('${escapeAttr(team.id)}', 'regret')"
+                                class="vote-btn-regret py-3 px-2.5 rounded-xl border text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 ${regretStyle}">
+                                <span>🤔</span>
+                                <span>아쉽다</span>
+                            </button>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+        }
+
+        function renderBoardView() {
+            const totalTeams = appState.teams.length;
+            const totalGrace = appState.teams.reduce((s, t) => s + (Number(t.graceVotes) || 0), 0);
+            const totalRegret = appState.teams.reduce((s, t) => s + (Number(t.regretVotes) || 0), 0);
+            const totalVotes = totalGrace + totalRegret;
+
+            document.getElementById('board-total-teams').textContent = `${totalTeams}팀`;
+            document.getElementById('board-total-votes').textContent = isBoardBlind ? '비공개' : `${totalVotes}표`;
+            document.getElementById('board-total-grace').textContent = isBoardBlind ? '비공개' : `${totalGrace}표`;
+
+            document.getElementById('board-blind-banner').classList.toggle('hidden', !isBoardBlind);
+
+            // '은혜받았다' 득표수 기준 내림차순 정렬 (동점 시 '아쉽다' 적음 우선, 그 다음 참가번호순)
+            const ranked = [...appState.teams].sort((a, b) => {
+                const ga = Number(a.graceVotes) || 0;
+                const gb = Number(b.graceVotes) || 0;
+                if (gb !== ga) return gb - ga;
+                const ra = Number(a.regretVotes) || 0;
+                const rb = Number(b.regretVotes) || 0;
+                if (ra !== rb) return ra - rb;
+                return a.number - b.number;
+            });
+
+            const container = document.getElementById('board-ranking-list');
+            if (ranked.length === 0) {
+                container.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm font-bold text-slate-500">등록된 참가 팀이 없습니다.</div>`;
+                return;
+            }
+
+            const padClass = isBoardCompact ? 'p-3 sm:p-3.5' : 'p-4 sm:p-5';
+            const titleClass = isBoardCompact ? 'text-sm sm:text-base' : 'text-base sm:text-xl';
+
+            container.innerHTML = ranked.map((team, idx) => {
+                const g = Number(team.graceVotes) || 0;
+                const r = Number(team.regretVotes) || 0;
+                const sum = g + r;
+                const gPct = sum > 0 ? Math.round((g / sum) * 100) : 0;
+                const rPct = sum > 0 ? (100 - gPct) : 0;
+                const rankNum = idx + 1;
+
+                let rankBadgeStyle = 'bg-slate-100 text-slate-700 border-slate-200';
+                if (!isBoardBlind) {
+                    if (rankNum === 1) rankBadgeStyle = 'bg-amber-400 text-slate-950 border-amber-500';
+                    else if (rankNum === 2) rankBadgeStyle = 'bg-slate-200 text-slate-900 border-slate-300';
+                    else if (rankNum === 3) rankBadgeStyle = 'bg-orange-200 text-orange-950 border-orange-300';
+                }
+
+                return `
+                    <div class="bg-white rounded-2xl border border-slate-200/90 ${padClass} shadow-2xs space-y-2.5">
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                                <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl border ${rankBadgeStyle} font-extrabold text-sm sm:text-base flex items-center justify-center shrink-0">
+                                    ${isBoardBlind ? '?' : rankNum}
+                                </span>
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="text-xs font-extrabold text-amber-700">${escapeHtml(String(team.number))}번</span>
+                                        <h3 class="${titleClass} font-extrabold text-slate-900 safe-text">${escapeHtml(team.name)}</h3>
+                                    </div>
+                                    ${!isBoardCompact && team.song ? `<p class="text-xs text-slate-500 safe-text">🎵 ${escapeHtml(team.song)}</p>` : ''}
+                                </div>
+                            </div>
+
+                            <div class="text-right shrink-0">
+                                ${isBoardBlind ? `
+                                    <span class="px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-extrabold">집계 숨김</span>
+                                ` : `
+                                    <div class="text-sm sm:text-lg font-extrabold text-emerald-700">✨ ${g}표</div>
+                                    <div class="text-xs font-bold text-slate-500">🤔 ${r}표 · 총 ${sum}표</div>
+                                `}
+                            </div>
+                        </div>
+
+                        ${isBoardBlind ? `
+                            <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                                <div class="h-full bg-slate-300 w-full"></div>
+                            </div>
+                        ` : `
+                            <div class="space-y-1">
+                                <div class="w-full h-3 rounded-full bg-slate-100 overflow-hidden flex">
+                                    <div class="h-full bg-emerald-500 bar-transition" style="width: ${gPct}%;"></div>
+                                    <div class="h-full bg-slate-400 bar-transition" style="width: ${rPct}%;"></div>
+                                </div>
+                                <div class="flex justify-between text-[11px] font-bold text-slate-600">
+                                    <span class="text-emerald-700">은혜받았다 ${gPct}%</span>
+                                    <span class="text-slate-500">아쉽다 ${rPct}%</span>
+                                </div>
+                            </div>
+                        `}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderAdminView() {
+            const lockPanel = document.getElementById('admin-lock-panel');
+            const dashPanel = document.getElementById('admin-dashboard-panel');
+
+            lockPanel.classList.toggle('hidden', isAdminUnlocked);
+            dashPanel.classList.toggle('hidden', !isAdminUnlocked);
+
+            if (!isAdminUnlocked) return;
+
+            document.getElementById('admin-event-title').value = appState.settings.eventTitle || '';
+            document.getElementById('admin-event-subtitle').value = appState.settings.eventSubtitle || '';
+            document.getElementById('admin-team-count-badge').textContent = `총 ${appState.teams.length}팀 등록`;
+
+            const curStatus = appState.settings.votingStatus;
+            const statusMap = {
+                ready: 'status-btn-ready',
+                open: 'status-btn-open',
+                closed: 'status-btn-closed'
+            };
+            Object.entries(statusMap).forEach(([key, btnId]) => {
+                const btn = document.getElementById(btnId);
+                if (!btn) return;
+                if (key === curStatus) {
+                    btn.className = 'py-2.5 px-2 rounded-xl border-2 border-slate-900 bg-slate-900 text-white text-xs sm:text-sm font-extrabold transition-all';
+                } else {
+                    btn.className = 'py-2.5 px-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs sm:text-sm font-extrabold transition-all';
+                }
+            });
+
+            if (!editingTeamId && !document.getElementById('team-input-number').value) {
+                fillNextTeamNumber();
+            }
+
+            updateAdminRtdbUi();
+            renderAdminTeamList();
+        }
+
+        window.renderAdminTeamList = function() {
+            const q = (document.getElementById('admin-search-input')?.value || '').trim().toLowerCase();
+            const sorted = [...appState.teams].sort((a, b) => a.number - b.number);
+            const filtered = q
+                ? sorted.filter(t =>
+                    String(t.number).includes(q) ||
+                    (t.name || '').toLowerCase().includes(q) ||
+                    (t.song || '').toLowerCase().includes(q)
+                )
+                : sorted;
+
+            document.getElementById('admin-list-count').textContent = filtered.length;
+            const listEl = document.getElementById('admin-team-list');
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = `<div class="p-6 text-center text-xs sm:text-sm font-bold text-slate-500">표시할 팀이 없습니다.</div>`;
+                return;
+            }
+
+            listEl.innerHTML = filtered.map(team => {
+                const g = Number(team.graceVotes) || 0;
+                const r = Number(team.regretVotes) || 0;
+                return `
+                    <div class="p-3 sm:p-3.5 bg-white hover:bg-slate-50/80 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                        <div class="min-w-0 space-y-0.5">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="px-2 py-0.5 rounded-md bg-slate-900 text-white text-xs font-extrabold">${escapeHtml(String(team.number))}번</span>
+                                <span class="text-sm font-extrabold text-slate-900 safe-text">${escapeHtml(team.name)}</span>
+                                <span class="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">✨ ${g}</span>
+                                <span class="text-[11px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">🤔 ${r}</span>
+                            </div>
+                            ${(team.song || team.description) ? `
+                                <p class="text-xs text-slate-500 safe-text">
+                                    ${team.song ? `🎵 ${escapeHtml(team.song)}` : ''}
+                                    ${team.song && team.description ? ' · ' : ''}
+                                    ${team.description ? escapeHtml(team.description) : ''}
+                                </p>
+                            ` : ''}
+                        </div>
+
+                        <div class="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                            <button type="button" onclick="startEditTeam('${escapeAttr(team.id)}')" class="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs font-extrabold">
+                                수정
+                            </button>
+                            <button type="button" onclick="deleteTeamById('${escapeAttr(team.id)}')" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold">
+                                삭제
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        };
+
+        window.toggleBlindMode = function() {
+            isBoardBlind = !isBoardBlind;
+            const btn = document.getElementById('btn-toggle-blind');
+            btn.textContent = isBoardBlind ? '🙈 득표 숨기기: ON' : '🙈 득표 숨기기: OFF';
+            btn.className = isBoardBlind
+                ? 'px-3 py-2 rounded-xl bg-amber-400 text-slate-950 border border-amber-300 text-xs sm:text-sm font-extrabold transition-colors'
+                : 'px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs sm:text-sm font-bold transition-colors';
+            renderBoardView();
+        };
+
+        window.toggleBoardCompactMode = function() {
+            isBoardCompact = !isBoardCompact;
+            const btn = document.getElementById('btn-toggle-compact');
+            btn.textContent = isBoardCompact ? '📐 컴팩트 보기: ON' : '📐 컴팩트 보기: OFF';
+            renderBoardView();
+        };
+
+        window.toggleFullscreenBoard = function() {
+            const target = document.getElementById('view-board');
+            if (!document.fullscreenElement) {
+                if (target && target.requestFullscreen) {
+                    target.requestFullscreen().catch(() => {
+                        showToast('브라우저 전체화면이 차단되었습니다. 브라우저 메뉴에서 전체화면을 이용해 주세요.', 'info');
+                    });
+                }
+            } else {
+                document.exitFullscreen().catch(() => {});
+            }
+        };
+
+        function renderAll() {
+            updateHeaderAndMetaTexts();
+            updateSyncBadge();
+            renderVoteView();
+            if (!document.getElementById('view-board').classList.contains('hidden')) {
+                renderBoardView();
+            }
+            if (!document.getElementById('view-admin').classList.contains('hidden')) {
+                renderAdminView();
+            }
+        }
+
+        // =====================================================================
+        // 8. QR코드 모달 제어, 복사, PNG 다운로드, 로컬 경로 안내
+        // =====================================================================
+        function isNonWebOrLocalScheme(u) {
+            const s = String(u || '').trim().toLowerCase();
+            return !s || s === 'about:blank' || s.startsWith('file://') || s.startsWith('content://') || s.startsWith('about:') || s.startsWith('blob:');
+        }
+
+        function isHttpOrHttpsUrl(u) {
+            const s = String(u || '').trim().toLowerCase();
+            return s.startsWith('https://') || s.startsWith('http://');
+        }
+
+        function sanitizeBaseUrlInput(rawInput) {
+            let val = String(rawInput || '').trim();
+            if (!val) return '';
+            if (!/^https?:\/\//i.test(val) && !isNonWebOrLocalScheme(val)) {
+                val = 'https://' + val;
+            }
+            try {
+                const parsed = new URL(val);
+                if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+                // 기존 ?d=... / ?db=... / ?mode=... 쿼리는 제거하고 깔끔한 베이스 URL만 유지
+                parsed.search = '';
+                parsed.hash = '';
+                return parsed.toString();
+            } catch (e) {
+                return '';
+            }
+        }
+
+        function getEffectiveBaseUrl() {
+            const inputEl = document.getElementById('qr-base-url-input');
+            const fromInput = inputEl ? sanitizeBaseUrlInput(inputEl.value) : '';
+            if (fromInput) return fromInput;
+
+            if (savedQrBaseUrl && isHttpOrHttpsUrl(savedQrBaseUrl)) {
+                return savedQrBaseUrl;
+            }
+
+            const curHref = window.location.href || '';
+            if (isHttpOrHttpsUrl(curHref)) {
+                const cleanedCur = sanitizeBaseUrlInput(curHref);
+                if (cleanedCur) return cleanedCur;
+            }
+
+            return 'https://example.church/praise-vote/';
+        }
+
+        function buildVoteShareUrlFromBase(baseUrlStr, customEncodedOverride = '') {
+            try {
+                const encodedPayload = customEncodedOverride || encodeSharePayloadSyncFallback(appState);
+                let targetBase = sanitizeBaseUrlInput(baseUrlStr);
+                if (!targetBase) {
+                    targetBase = getEffectiveBaseUrl();
+                }
+
+                const urlObj = new URL(targetBase);
+                urlObj.searchParams.set('mode', 'vote');
+                if (isCloudConnected && rtdbBaseUrl) {
+                    urlObj.searchParams.set('db', rtdbBaseUrl);
+                    urlObj.searchParams.delete('d');
+                } else {
+                    urlObj.searchParams.delete('db');
+                    if (encodedPayload) {
+                        urlObj.searchParams.set('d', encodedPayload);
+                    } else {
+                        urlObj.searchParams.delete('d');
+                    }
+                }
+                return urlObj.toString();
+            } catch (e) {
+                return 'https://example.church/praise-vote/?mode=vote';
+            }
+        }
+
+        function getDefaultVoteUrl() {
+            return buildVoteShareUrlFromBase(getEffectiveBaseUrl());
+        }
+
+        function updateQrEnvironmentWarning(targetUrl) {
+            const box = document.getElementById('qr-env-warning');
+            const textEl = document.getElementById('qr-env-warning-text');
+            const currentHref = window.location.href || '';
+            const baseInputVal = (document.getElementById('qr-base-url-input')?.value || '').trim();
+            const hasExplicitPublicBase = isHttpOrHttpsUrl(sanitizeBaseUrlInput(baseInputVal || savedQrBaseUrl));
+            const checkUrl = (targetUrl || currentHref).trim();
+
+            let hostname = '';
+            try { hostname = new URL(checkUrl).hostname.toLowerCase(); } catch (e) {}
+
+            const isCurrentNonWeb = isNonWebOrLocalScheme(currentHref);
+            const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '0.0.0.0' || hostname === 'example.church';
+
+            if (isCurrentNonWeb && !hasExplicitPublicBase) {
+                box.className = 'rounded-2xl p-3.5 border text-xs leading-relaxed bg-rose-50 border-rose-300 text-rose-900';
+                textEl.textContent = '⚠️ 현재 기기 내부 파일(file://, content://, about:, blob:)로 열려 있어 스캔용 주소가 임시 주소로 대체되었습니다. 아래 [접속 베이스 URL]에 공개된 https:// 웹 주소를 입력하고 [적용/재생성]을 눌러주세요.';
+                box.classList.remove('hidden');
+            } else if (isLocalhost && !hasExplicitPublicBase) {
+                box.className = 'rounded-2xl p-3.5 border text-xs leading-relaxed bg-amber-50 border-amber-300 text-amber-950';
+                textEl.textContent = '⚠️ 현재 로컬/예시 주소입니다. 다른 스마트폰에서도 실제 접속하려면 [접속 베이스 URL]에 교회/호스팅 https:// 주소를 입력해 주세요.';
+                box.classList.remove('hidden');
+            } else if (isCloudConnected && rtdbBaseUrl) {
+                box.className = 'rounded-2xl p-3.5 border text-xs leading-relaxed bg-emerald-50 border-emerald-300 text-emerald-950';
+                textEl.textContent = '🌐 실시간 DB 주소(?db=...)가 QR코드에 포함되어 있습니다. 성도님들이 스캔하면 팀 목록과 실시간 집계 방에 바로 연결됩니다.';
+                box.classList.remove('hidden');
+            } else {
+                box.className = 'rounded-2xl p-3.5 border text-xs leading-relaxed bg-amber-50 border-amber-300 text-amber-950';
+                textEl.textContent = `✅ 등록된 ${appState.teams.length}개 팀 목록과 투표 상태가 압축(?d=...)되어 QR코드에 담겼습니다. 별도 서버 없이도 다른 스마트폰에서 그대로 열립니다.`;
+                box.classList.remove('hidden');
+            }
+        }
+
+        function updateQrTestLink(urlText) {
+            const linkEl = document.getElementById('qr-test-open-link');
+            if (!linkEl) return;
+            const trimmed = (urlText || '').trim();
+            if (isHttpOrHttpsUrl(trimmed) && !trimmed.includes('example.church')) {
+                linkEl.href = trimmed;
+                linkEl.classList.remove('opacity-50', 'pointer-events-none');
+            } else {
+                linkEl.href = trimmed || '#';
+                linkEl.classList.remove('opacity-50', 'pointer-events-none');
+            }
+        }
+
+        function renderQrCodeNow(urlText) {
+            const canvas = document.getElementById('qrcode-canvas');
+            const captionEl = document.getElementById('qr-rendered-caption');
+            const payloadBadge = document.getElementById('qr-payload-badge');
+            const lengthBadge = document.getElementById('qr-length-badge');
+            const trimBtn = document.getElementById('btn-trim-desc-url');
+
+            const finalUrl = (urlText || '').trim() || getDefaultVoteUrl();
+            const pxSize = isLargeQrMode ? 330 : 230;
+
+            updateQrEnvironmentWarning(finalUrl);
+            updateQrTestLink(finalUrl);
+            if (lengthBadge) lengthBadge.textContent = `${finalUrl.length}자`;
+
+            try {
+                const version = window.BuiltinQR.renderToCanvas(canvas, finalUrl, { size: pxSize, quietZone: 4 });
+                captionEl.textContent = finalUrl;
+                if (trimBtn) {
+                    const hasLongDesc = appState.teams.some(t => (t.description || '').length > 18);
+                    if (version >= 24 && hasLongDesc) trimBtn.classList.remove('hidden');
+                    else trimBtn.classList.add('hidden');
+                }
+                if (payloadBadge) {
+                    payloadBadge.textContent = isCloudConnected
+                        ? `🌐 실시간 DB 연동 (QR v${version})`
+                        : `📋 ${appState.teams.length}팀 압축 포함 (QR v${version})`;
+                }
+            } catch (e) {
+                const ctx = canvas.getContext('2d');
+                canvas.width = pxSize;
+                canvas.height = 120;
+                ctx.fillStyle = '#fff1f2';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#be123c';
+                ctx.font = 'bold 12px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('팀 소개 문구가 길어 QR 최대 용량을 넘었습니다.', canvas.width / 2, 46);
+                ctx.fillText('[✂️ 설명 요약으로 URL 줄이기]를 눌러주세요.', canvas.width / 2, 68);
+                captionEl.textContent = finalUrl;
+                if (payloadBadge) payloadBadge.textContent = '⚠️ 용량 초과';
+                if (trimBtn) trimBtn.classList.remove('hidden');
+            }
+        }
+
+        window.shortenTeamDescriptionsForQr = async function() {
+            appState.teams = appState.teams.map(t => ({
+                ...t,
+                description: cleanCompactText(t.description || '', 16)
+            }));
+            cachedEncodedPayload = '';
+            lastPayloadFingerprint = '';
+            qrNeedsRefreshAfterAdminEdit = false;
+            updateAdminAndHeaderQrBadges();
+            saveStateLocalFallback();
+            renderAll();
+
+            const urlInput = document.getElementById('qr-share-url');
+            urlInput.value = getDefaultVoteUrl();
+            renderQrCodeNow(urlInput.value);
+            showToast('팀 소개 문구를 짧게 요약해 QR 용량을 확보했습니다!', 'success');
+        };
+
+        window.openQrModal = async function() {
+            const modal = document.getElementById('qr-modal');
+            const baseInput = document.getElementById('qr-base-url-input');
+            const urlInput = document.getElementById('qr-share-url');
+
+            if (baseInput) {
+                if (savedQrBaseUrl && isHttpOrHttpsUrl(savedQrBaseUrl)) {
+                    baseInput.value = savedQrBaseUrl;
+                } else if (isHttpOrHttpsUrl(window.location.href || '')) {
+                    baseInput.value = sanitizeBaseUrlInput(window.location.href || '');
+                } else {
+                    baseInput.value = '';
+                }
+            }
+
+            await encodeSharePayloadAsync(appState);
+            qrNeedsRefreshAfterAdminEdit = false;
+            updateAdminAndHeaderQrBadges();
+
+            urlInput.value = getDefaultVoteUrl();
+
+            isLargeQrMode = false;
+            applyLargeQrLayout();
+            renderQrCodeNow(urlInput.value);
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        };
+
+        window.closeQrModal = function() {
+            const modal = document.getElementById('qr-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        };
+
+        window.handleQrBaseUrlInput = function() {
+            const baseInput = document.getElementById('qr-base-url-input');
+            const cleaned = sanitizeBaseUrlInput(baseInput.value);
+            if (cleaned) {
+                savedQrBaseUrl = cleaned;
+                try { localStorage.setItem(QR_BASE_URL_STORAGE_KEY, cleaned); } catch (e) {}
+            }
+            const urlInput = document.getElementById('qr-share-url');
+            urlInput.value = buildVoteShareUrlFromBase(cleaned || baseInput.value);
+            renderQrCodeNow(urlInput.value);
+        };
+
+        window.applyQrBaseUrlAndRefresh = async function() {
+            const baseInput = document.getElementById('qr-base-url-input');
+            const raw = (baseInput.value || '').trim();
+            if (!raw) {
+                showToast('접속 베이스 URL(https://...)을 입력해 주세요.', 'error');
+                return;
+            }
+            const cleaned = sanitizeBaseUrlInput(raw);
+            if (!cleaned) {
+                showToast('올바른 http:// 또는 https:// 주소를 입력해 주세요.', 'error');
+                return;
+            }
+            baseInput.value = cleaned;
+            savedQrBaseUrl = cleaned;
+            try { localStorage.setItem(QR_BASE_URL_STORAGE_KEY, cleaned); } catch (e) {}
+
+            await encodeSharePayloadAsync(appState);
+            qrNeedsRefreshAfterAdminEdit = false;
+            updateAdminAndHeaderQrBadges();
+
+            const urlInput = document.getElementById('qr-share-url');
+            urlInput.value = buildVoteShareUrlFromBase(cleaned);
+            renderQrCodeNow(urlInput.value);
+            showToast('접속 베이스 URL과 최신 팀 목록으로 QR코드를 재생성했습니다.', 'success');
+        };
+
+        window.handleCustomQrUrlInput = function() {
+            const rawVal = document.getElementById('qr-share-url').value;
+            renderQrCodeNow(rawVal);
+        };
+
+        window.resetToCurrentLocationUrl = async function() {
+            const baseInput = document.getElementById('qr-base-url-input');
+            const urlInput = document.getElementById('qr-share-url');
+            await encodeSharePayloadAsync(appState);
+            qrNeedsRefreshAfterAdminEdit = false;
+            updateAdminAndHeaderQrBadges();
+
+            if (isHttpOrHttpsUrl(window.location.href || '')) {
+                const curBase = sanitizeBaseUrlInput(window.location.href || '');
+                if (baseInput) baseInput.value = curBase;
+                savedQrBaseUrl = curBase;
+                try { localStorage.setItem(QR_BASE_URL_STORAGE_KEY, curBase); } catch (e) {}
+            }
+
+            urlInput.value = getDefaultVoteUrl();
+            renderQrCodeNow(urlInput.value);
+            showToast('최신 팀 목록이 반영된 주소로 갱신되었습니다.', 'info');
+        };
+
+        function applyLargeQrLayout() {
+            const card = document.getElementById('qr-modal-card');
+            const btn = document.getElementById('btn-large-qr');
+            if (isLargeQrMode) {
+                card.classList.remove('max-w-lg');
+                card.classList.add('max-w-xl');
+                btn.textContent = '🔍 보통 크기';
+            } else {
+                card.classList.remove('max-w-xl');
+                card.classList.add('max-w-lg');
+                btn.textContent = '🔍 크게 보기';
+            }
+        }
+
+        window.toggleLargeQrSize = function() {
+            isLargeQrMode = !isLargeQrMode;
+            applyLargeQrLayout();
+            renderQrCodeNow(document.getElementById('qr-share-url').value);
+        };
+
+        window.copyShareUrlToClipboard = function() {
+            const input = document.getElementById('qr-share-url');
+            const textToCopy = (input.value || '').trim();
+            if (!textToCopy) {
+                showToast('복사할 주소가 없습니다.', 'error');
+                return;
+            }
+            input.select();
+            input.setSelectionRange(0, textToCopy.length);
+            try {
+                const ok = document.execCommand('copy');
+                if (ok) {
+                    showToast('투표 주소가 클립보드에 복사되었습니다!', 'success');
+                } else {
+                    showToast('주소를 길게 눌러 복사해 주세요.', 'info');
+                }
+            } catch (e) {
+                showToast('주소를 길게 눌러 복사해 주세요.', 'info');
+            }
+        };
+
+        window.downloadQrPng = function() {
+            const canvas = document.getElementById('qrcode-canvas');
+            try {
+                const dataUrl = canvas.toDataURL('image/png');
+                const link = document.createElement('a');
+                link.download = `찬양제_투표_QR_${appState.teams.length}팀.png`;
+                link.href = dataUrl;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                showToast('QR코드 PNG 이미지를 저장했습니다.', 'success');
+            } catch (e) {
+                showToast('이미지 저장에 실패했습니다. 화면을 캡처해 활용해 주세요.', 'error');
+            }
+        };
+
+        window.applyBannerUrlAndOpenQr = async function() {
+            const bannerInput = document.getElementById('banner-public-url');
+            const entered = (bannerInput.value || '').trim();
+            if (!entered) {
+                showToast('공개된 https:// 웹 주소를 먼저 입력해 주세요.', 'error');
+                return;
+            }
+            const cleaned = sanitizeBaseUrlInput(entered);
+            if (!cleaned) {
+                showToast('올바른 https:// 웹 주소를 입력해 주세요.', 'error');
+                return;
+            }
+            savedQrBaseUrl = cleaned;
+            try { localStorage.setItem(QR_BASE_URL_STORAGE_KEY, cleaned); } catch (e) {}
+
+            await openQrModal();
+            const baseInput = document.getElementById('qr-base-url-input');
+            const qrInput = document.getElementById('qr-share-url');
+            if (baseInput) baseInput.value = cleaned;
+            qrInput.value = buildVoteShareUrlFromBase(cleaned);
+            renderQrCodeNow(qrInput.value);
+        };
+
+        function checkLocalFileBanner() {
+            const href = window.location.href || '';
+            const banner = document.getElementById('local-path-banner');
+            const schemeLabel = document.getElementById('local-scheme-label');
+            if (isNonWebOrLocalScheme(href) && href !== 'about:blank') {
+                const scheme = href.startsWith('content://') ? 'content://' : href.startsWith('file://') ? 'file://' : '로컬/임시 경로';
+                schemeLabel.textContent = scheme;
+                banner.classList.remove('hidden');
+            } else {
+                banner.classList.add('hidden');
+            }
+        }
+
+        // =====================================================================
+        // 9. 유틸리티 (이스케이프, 토스트 알림, 초기 부트스트랩)
+        // =====================================================================
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function escapeAttr(str) {
+            return String(str ?? '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const toast = document.createElement('div');
+            let toneClass = 'bg-slate-900 text-white border-slate-700';
+            if (type === 'success') toneClass = 'bg-emerald-800 text-white border-emerald-600';
+            else if (type === 'error') toneClass = 'bg-rose-800 text-white border-rose-600';
+            else if (type === 'info') toneClass = 'bg-slate-900 text-white border-slate-700';
+
+            toast.className = `toast-enter px-4 py-2.5 rounded-2xl border text-xs sm:text-sm font-extrabold shadow-lg text-center max-w-full ${toneClass}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.2s ease';
+                setTimeout(() => toast.remove(), 220);
+            }, 2600);
+        }
+
+        async function bootstrapApp() {
+            loadLocalState();
+            checkLocalFileBanner();
+
+            let targetDbUrl = '';
+            let isQrVoteMode = false;
+            let rawEncodedParam = '';
+
+            try {
+                const parsed = extractResilientQueryParams(window.location.href || '');
+                if (parsed.mode === 'vote') isQrVoteMode = true;
+                if (parsed.db) targetDbUrl = parsed.db;
+                if (parsed.d) rawEncodedParam = parsed.d;
+            } catch (e) {}
+
+            if (rawEncodedParam && !targetDbUrl) {
+                const decodedFromQr = await decodeSharePayloadAsync(rawEncodedParam);
+                if (decodedFromQr && decodedFromQr.teams.length > 0) {
+                    appState.settings = { ...appState.settings, ...decodedFromQr.settings };
+                    const prevVotesById = new Map(appState.teams.map(t => [t.id, { g: t.graceVotes || 0, r: t.regretVotes || 0 }]));
+                    appState.teams = decodedFromQr.teams.map(t => {
+                        const prev = prevVotesById.get(t.id);
+                        return {
+                            ...t,
+                            graceVotes: prev ? prev.g : 0,
+                            regretVotes: prev ? prev.r : 0
+                        };
+                    });
+                    saveStateLocalFallback();
+                }
+            }
+
+            if (targetDbUrl) {
+                const ok = startRealtimeSync(targetDbUrl);
+                if (ok) {
+                    const rtdbInput = document.getElementById('admin-rtdb-url');
+                    if (rtdbInput) rtdbInput.value = rtdbBaseUrl;
+                }
+            }
+
+            qrNeedsRefreshAfterAdminEdit = false;
+            renderAll();
+            updateAdminAndHeaderQrBadges();
+            switchTab(isQrVoteMode ? 'vote' : 'vote');
+
+            if (!targetDbUrl) {
+                await encodeSharePayloadAsync(appState);
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', bootstrapApp);
+    </script>
+</body>
+</html>
